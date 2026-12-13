@@ -47,8 +47,8 @@ impl Tablet {
     pub fn decode(&self, report: &[u8]) -> Option<State> {
         Some(State {
             buttons: self.buttons.value(report)?,
-            x: self.x.value(report)? as u16,
-            y: self.y.value(report)? as u16,
+            x: u16::try_from(self.x.value(report)?).ok()?,
+            y: u16::try_from(self.y.value(report)?).ok()?,
         })
     }
 }

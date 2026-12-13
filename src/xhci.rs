@@ -19,6 +19,7 @@ use crate::usb::descriptor::InterfaceDescriptor;
 use crate::usb::descriptor::descriptors;
 use crate::usb::hid;
 use crate::usb::tablet;
+use crate::warn;
 use alloc::vec::Vec;
 use core::mem::offset_of;
 use core::mem::size_of;
@@ -1243,7 +1244,9 @@ impl HostController {
             if status.connected() == 0 {
                 continue;
             }
-            self.attach_device(tables, port).await?;
+            if let Err(message) = self.attach_device(tables, port).await {
+                warn!("xhci: port {port}: {message}");
+            }
         }
         Ok(())
     }
@@ -1288,6 +1291,9 @@ impl HostController {
                 };
                 self.configure_endpoint(tables, slot, device.endpoint, kind)
                     .await?;
+            }
+            HidKind::Tablet { report_length: 0 } => {
+                return Err("the configuration has no HID descriptor");
             }
             HidKind::Tablet { report_length } => {
                 let descriptor = self
@@ -1357,7 +1363,10 @@ impl HostController {
         if self.devices.iter().any(|device| device.port == port) {
             return Ok(());
         }
-        self.attach_device(tables, port).await
+        if let Err(message) = self.attach_device(tables, port).await {
+            warn!("xhci: port {port}: {message}");
+        }
+        Ok(())
     }
 
     /// The bytes the controller wrote into a descriptor buffer.
