@@ -239,3 +239,20 @@ pub fn a_held_button_has_a_name() {
     assert_eq!(format!("{}", Buttons(0b111)), "left+right+middle");
     assert_eq!(format!("{}", Buttons(0)), "-");
 }
+
+pub fn tablet_coordinates_become_pixels() {
+    let centre = State {
+        buttons: Buttons(0),
+        x: 16384,
+        y: 8192,
+    };
+    assert_eq!(centre.pixels(1280, 800), (640, 200));
+
+    // The far corner stays on the screen instead of one pixel past it.
+    let corner = State {
+        buttons: Buttons(0),
+        x: 32767,
+        y: 32767,
+    };
+    assert_eq!(corner.pixels(1280, 800), (1279, 799));
+}

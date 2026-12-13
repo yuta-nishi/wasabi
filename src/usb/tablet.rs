@@ -56,12 +56,27 @@ impl fmt::Display for Buttons {
     }
 }
 
+/// The range the pointer's coordinates use: X and Y are 0..=32767, the whole
+/// screen mapped onto it (HID Usage Tables, Generic Desktop).
+const POINTER_RANGE: u32 = 32_768;
+
 /// One report: which buttons are held, and where the pointer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
     pub buttons: Buttons,
     pub x: u16,
     pub y: u16,
+}
+
+impl State {
+    /// Where the pointer is in pixels on a `width` x `height` screen.
+    pub fn pixels(self, width: u32, height: u32) -> (u32, u32) {
+        let scale = |value: u16, extent: u32| {
+            let pixels = u64::from(value) * u64::from(extent) / u64::from(POINTER_RANGE);
+            (pixels as u32).min(extent.saturating_sub(1))
+        };
+        (scale(self.x, width), scale(self.y, height))
+    }
 }
 
 impl Tablet {
