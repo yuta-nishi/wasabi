@@ -127,6 +127,7 @@ pub fn init_screen(efi_system_table: &EfiSystemTable) -> Result<()> {
     let (width, height) = (vram.width(), vram.height());
     fill_rect(&mut vram, 0x000000, 0, 0, width, height)?;
     draw_test_pattern(&mut vram);
+    info!("screen: {width}x{height}");
     console::install_screen(vram);
     Ok(())
 }
