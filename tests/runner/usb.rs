@@ -1,3 +1,7 @@
+use wasabi::usb::control::CLASS_INTERFACE;
+use wasabi::usb::control::SET_PROTOCOL;
+use wasabi::usb::control::Setup;
+use wasabi::usb::descriptor::CONFIGURATION;
 use wasabi::usb::descriptor::ConfigurationDescriptor;
 use wasabi::usb::descriptor::DeviceDescriptor;
 use wasabi::usb::descriptor::EndpointDescriptor;
@@ -145,4 +149,19 @@ pub fn only_shift_changes_the_case() {
     assert_eq!(newly_pressed(&report(0x02), &[0; 6])[0], Some('B'));
     assert_eq!(newly_pressed(&report(0x20), &[0; 6])[0], Some('B'));
     assert_eq!(newly_pressed(&report(0x01), &[0; 6])[0], Some('b'));
+}
+
+pub fn a_setup_packet_places_each_field_in_its_byte() {
+    // GET_DESCRIPTOR: device to host, standard, device; the type sits in the
+    // high half of the value, and the length comes last.
+    let descriptor = Setup::get_descriptor(CONFIGURATION, 0, 34);
+    assert_eq!(
+        descriptor.word(),
+        0x80u64 | (0x06 << 8) | (0x02 << 24) | (34 << 48)
+    );
+
+    // SET_PROTOCOL: host to device, class, interface; the interface in the
+    // index.
+    let protocol = Setup::new(CLASS_INTERFACE, SET_PROTOCOL, 0, 1);
+    assert_eq!(protocol.word(), 0x21 | (0x0b << 8) | (0x01 << 32));
 }

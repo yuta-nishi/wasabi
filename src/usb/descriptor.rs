@@ -1,3 +1,9 @@
+/// The transfer types `bmAttributes` can name (USB 2.0, 9.6.6).
+pub const CONTROL: u8 = 0;
+pub const ISOCHRONOUS: u8 = 1;
+pub const BULK: u8 = 2;
+pub const INTERRUPT: u8 = 3;
+
 /// The type byte that starts every descriptor (USB 2.0, 9.4).
 pub const DEVICE: u8 = 1;
 pub const CONFIGURATION: u8 = 2;
@@ -179,7 +185,7 @@ impl EndpointDescriptor {
         })
     }
 
-    /// 0 control, 1 isochronous, 2 bulk, 3 interrupt.
+    /// One of the transfer types above.
     pub fn transfer_type(&self) -> u8 {
         self.attributes & 0b11
     }

@@ -186,6 +186,10 @@ extern "efiapi" fn efi_main(
             "enter_reaches_the_line_buffer_as_a_return",
             usb::enter_reaches_the_line_buffer_as_a_return,
         ),
+        (
+            "a_setup_packet_places_each_field_in_its_byte",
+            usb::a_setup_packet_places_each_field_in_its_byte,
+        ),
         ("trb_types_have_names", xhci::trb_types_have_names),
         (
             "context_words_use_the_specification_positions",

@@ -24,6 +24,16 @@ pub const KEY_COUNT: usize = 6;
 /// the reserved byte, then the usage codes.
 pub const REPORT_LENGTH: usize = USAGE_BYTE + KEY_COUNT;
 
+/// The interface a boot keyboard announces (HID 1.11, 4.1 and B.1): the HID
+/// class, the boot subclass and the keyboard protocol.
+pub const CLASS: u8 = 3;
+pub const BOOT_SUBCLASS: u8 = 1;
+pub const KEYBOARD_PROTOCOL: u8 = 1;
+
+/// What `SET_PROTOCOL` takes for the fixed report decoded here (HID 1.11,
+/// 7.2.5); 1 would ask for the device's own report descriptor instead.
+pub const BOOT_PROTOCOL: u16 = 0;
+
 /// The usage code of a slot nobody is holding.
 const NO_KEY: u8 = 0;
 
