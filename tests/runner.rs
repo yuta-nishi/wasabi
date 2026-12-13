@@ -178,6 +178,14 @@ extern "efiapi" fn efi_main(
             "holding_a_key_does_not_type_it_again",
             usb::holding_a_key_does_not_type_it_again,
         ),
+        (
+            "only_shift_changes_the_case",
+            usb::only_shift_changes_the_case,
+        ),
+        (
+            "enter_reaches_the_line_buffer_as_a_return",
+            usb::enter_reaches_the_line_buffer_as_a_return,
+        ),
         ("trb_types_have_names", xhci::trb_types_have_names),
         (
             "context_words_use_the_specification_positions",

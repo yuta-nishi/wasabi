@@ -3,8 +3,9 @@ use wasabi::usb::descriptor::DeviceDescriptor;
 use wasabi::usb::descriptor::EndpointDescriptor;
 use wasabi::usb::descriptor::InterfaceDescriptor;
 use wasabi::usb::descriptor::descriptors;
-use wasabi::usb::hid::key_for;
-use wasabi::usb::hid::keys;
+use wasabi::usb::hid::byte;
+use wasabi::usb::hid::newly_pressed;
+use wasabi::usb::hid::usages;
 
 /// The QEMU USB keyboard's device descriptor, as the controller returned it.
 const KEYBOARD_DEVICE: &[u8] = &[
@@ -79,31 +80,39 @@ pub fn a_broken_length_ends_the_walk() {
 }
 
 pub fn usage_codes_become_characters() {
-    assert_eq!(key_for(0x04, false), Some('a'));
-    assert_eq!(key_for(0x04, true), Some('A'));
-    assert_eq!(key_for(0x1e, false), Some('1'));
-    assert_eq!(key_for(0x1e, true), Some('!'));
-    assert_eq!(key_for(0x2c, false), Some(' '));
-    assert_eq!(key_for(0x28, false), Some('\n'));
-    assert_eq!(key_for(0x00, false), None);
-    assert_eq!(key_for(0x68, false), None);
+    // One key in a report: modifiers in byte 0, the usage in byte 2.
+    let key = |usage: u8, modifiers: u8| {
+        newly_pressed(
+            &[modifiers, 0x00, usage, 0x00, 0x00, 0x00, 0x00, 0x00],
+            &[0; 6],
+        )[0]
+    };
+    assert_eq!(key(0x04, 0x00), Some('a'));
+    assert_eq!(key(0x04, 0x02), Some('A'));
+    assert_eq!(key(0x1e, 0x00), Some('1'));
+    assert_eq!(key(0x1e, 0x02), Some('!'));
+    assert_eq!(key(0x2c, 0x00), Some(' '));
+    assert_eq!(key(0x28, 0x00), Some('\n'));
+    assert_eq!(key(0x00, 0x00), None);
+    assert_eq!(key(0x68, 0x00), None);
 }
 
 pub fn a_report_carries_the_keys_that_are_held() {
     // Shift held, then the letter b, then nothing else.
     let report = [0x02, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00];
-    let decoded = keys(&report);
+    let decoded = newly_pressed(&report, &[0; 6]);
     assert_eq!(decoded[0], Some('B'));
     assert!(decoded[1..].iter().all(Option::is_none));
 
     // A short report has nothing to say.
-    assert!(keys(&[0x00, 0x00]).iter().all(Option::is_none));
+    assert!(
+        newly_pressed(&[0x00, 0x00], &[0; 6])
+            .iter()
+            .all(Option::is_none)
+    );
 }
 
 pub fn holding_a_key_does_not_type_it_again() {
-    use wasabi::usb::hid::newly_pressed;
-    use wasabi::usb::hid::usages;
-
     // The letter b is held: the keyboard keeps reporting the same key.
     let report = [0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00];
     let mut previous = [0u8; 6];
@@ -119,4 +128,21 @@ pub fn holding_a_key_does_not_type_it_again() {
     let keys = newly_pressed(&both, &previous);
     assert_eq!(keys[0], None);
     assert_eq!(keys[1], Some('c'));
+}
+
+pub fn enter_reaches_the_line_buffer_as_a_return() {
+    assert_eq!(byte('\n'), Some(b'\r'));
+    assert_eq!(byte('a'), Some(b'a'));
+    assert_eq!(byte('\u{e9}'), None);
+}
+
+pub fn only_shift_changes_the_case() {
+    // Byte 0 is a bitmap: bit 0 is left ctrl, bits 1 and 5 are the shifts.
+    let letter_b = 0x05;
+    let report =
+        |modifiers: u8| [modifiers, 0x00, letter_b, 0x00, 0x00, 0x00, 0x00, 0x00];
+    assert_eq!(newly_pressed(&report(0x00), &[0; 6])[0], Some('b'));
+    assert_eq!(newly_pressed(&report(0x02), &[0; 6])[0], Some('B'));
+    assert_eq!(newly_pressed(&report(0x20), &[0; 6])[0], Some('B'));
+    assert_eq!(newly_pressed(&report(0x01), &[0; 6])[0], Some('b'));
 }

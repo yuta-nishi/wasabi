@@ -771,9 +771,9 @@ struct Device {
 struct InterruptEndpoint {
     endpoint_id: u32,
     ring: Ring<RING_TRBS>,
-    buffer: IoBox<[u8; 8]>,
+    buffer: IoBox<[u8; hid::REPORT_LENGTH]>,
     /// The keys the previous report held, so a held key is typed once.
-    previous: [u8; 6],
+    previous: [u8; hid::KEY_COUNT],
 }
 
 /// The command ring and the doorbell that says it moved.
@@ -1479,7 +1479,7 @@ impl HostController {
         let endpoint_id =
             u32::from(endpoint.number()) * 2 + u32::from(endpoint.direction_in());
         let ring = Ring::<RING_TRBS>::new(tables);
-        let buffer = IoBox::<[u8; 8]>::new(tables);
+        let buffer = IoBox::<[u8; hid::REPORT_LENGTH]>::new(tables);
 
         let mut input_context = InputContext::new(tables);
         input_context.add_context(endpoint_id as usize)?;
@@ -1522,7 +1522,10 @@ impl HostController {
         };
         if interrupt
             .ring
-            .enqueue(Trb::normal(interrupt.buffer.address(), 8))
+            .enqueue(Trb::normal(
+                interrupt.buffer.address(),
+                hid::REPORT_LENGTH as u32,
+            ))
             .is_err()
         {
             return;
@@ -1547,16 +1550,15 @@ impl HostController {
             }
             // SAFETY: the buffer is page aligned and the controller wrote the
             // eight bytes of a boot-protocol report into it.
-            let report = unsafe { Self::descriptor_bytes(interrupt.buffer.address(), 8) };
+            let report = unsafe {
+                Self::descriptor_bytes(interrupt.buffer.address(), hid::REPORT_LENGTH)
+            };
             let keys = hid::newly_pressed(report, &interrupt.previous);
             interrupt.previous = hid::usages(report);
             keys
         };
         for key in keys.iter().flatten() {
-            if key.is_ascii() {
-                // The line buffer works in bytes; Enter arrives as a carriage
-                // return, the way the serial port sends it.
-                let byte = if *key == '\n' { b'\r' } else { *key as u8 };
+            if let Some(byte) = hid::byte(*key) {
                 crate::input::push(byte);
             }
         }
