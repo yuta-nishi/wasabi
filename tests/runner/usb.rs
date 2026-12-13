@@ -10,6 +10,10 @@ use wasabi::usb::descriptor::descriptors;
 use wasabi::usb::hid::byte;
 use wasabi::usb::hid::newly_pressed;
 use wasabi::usb::hid::usages;
+use wasabi::usb::report::Field;
+use wasabi::usb::report::fields;
+use wasabi::usb::tablet::State;
+use wasabi::usb::tablet::Tablet;
 
 /// The QEMU USB keyboard's device descriptor, as the controller returned it.
 const KEYBOARD_DEVICE: &[u8] = &[
@@ -164,4 +168,63 @@ pub fn a_setup_packet_places_each_field_in_its_byte() {
     // index.
     let protocol = Setup::new(CLASS_INTERFACE, SET_PROTOCOL, 0, 1);
     assert_eq!(protocol.word(), 0x21 | (0x0b << 8) | (0x01 << 32));
+}
+
+/// The QEMU tablet's report descriptor, as the device returned it: five
+/// buttons, X and Y at 16 bits, then a wheel.
+const TABLET_REPORT_DESCRIPTOR: &[u8] = &[
+    0x05, 0x01, 0x09, 0x02, 0xa1, 0x01, 0x09, 0x01, 0xa1, 0x00, 0x05, 0x09, 0x19, 0x01,
+    0x29, 0x05, 0x15, 0x00, 0x25, 0x01, 0x95, 0x05, 0x75, 0x01, 0x81, 0x02, 0x95, 0x01,
+    0x75, 0x03, 0x81, 0x01, 0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x15, 0x00, 0x26, 0xff,
+    0x7f, 0x35, 0x00, 0x46, 0xff, 0x7f, 0x75, 0x10, 0x95, 0x02, 0x81, 0x02, 0x05, 0x01,
+    0x09, 0x38, 0x15, 0x81, 0x25, 0x7f, 0x35, 0x00, 0x45, 0x00, 0x75, 0x08, 0x95, 0x01,
+    0x81, 0x06, 0xc0, 0xc0,
+];
+
+pub fn a_report_descriptor_lays_out_its_fields() {
+    let fields = fields(TABLET_REPORT_DESCRIPTOR);
+    // Five buttons, one bit each, from bit 0.
+    for (index, field) in fields[..5].iter().enumerate() {
+        assert_eq!(field.usage_page, 0x09);
+        assert_eq!(field.usage as usize, index + 1);
+        assert_eq!(field.offset, index);
+        assert_eq!(field.size, 1);
+    }
+    // The three padding bits after the buttons push X to bit 8.
+    assert_eq!(fields[5].usage_page, 0x01);
+    assert_eq!(fields[5].usage, 0x30);
+    assert_eq!(fields[5].offset, 8);
+    assert_eq!(fields[5].size, 16);
+    assert_eq!(fields[6].usage, 0x31);
+    assert_eq!(fields[6].offset, 24);
+    // The wheel ends the report.
+    assert_eq!(fields[7].usage, 0x38);
+    assert_eq!(fields[7].offset, 40);
+    assert_eq!(fields[7].size, 8);
+    assert_eq!(fields.len(), 8);
+}
+
+pub fn a_field_reads_bits_across_a_byte() {
+    let field = Field {
+        usage_page: 0x01,
+        usage: 0x30,
+        offset: 4,
+        size: 12,
+    };
+    assert_eq!(field.value(&[0x12, 0x34]), Some(0x341));
+    // A report too short for the field says nothing.
+    assert_eq!(field.value(&[0x12]), None);
+}
+
+pub fn a_tablet_report_holds_buttons_and_a_pointer() {
+    let tablet = Tablet::new(TABLET_REPORT_DESCRIPTOR).expect("a tablet descriptor");
+    let report = [0b100, 0x34, 0x12, 0xcd, 0xab, 0x00, 0x00, 0x00];
+    assert_eq!(
+        tablet.decode(&report),
+        Some(State {
+            buttons: 0b100,
+            x: 0x1234,
+            y: 0xabcd,
+        })
+    );
 }

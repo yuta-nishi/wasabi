@@ -190,6 +190,18 @@ extern "efiapi" fn efi_main(
             "a_setup_packet_places_each_field_in_its_byte",
             usb::a_setup_packet_places_each_field_in_its_byte,
         ),
+        (
+            "a_report_descriptor_lays_out_its_fields",
+            usb::a_report_descriptor_lays_out_its_fields,
+        ),
+        (
+            "a_field_reads_bits_across_a_byte",
+            usb::a_field_reads_bits_across_a_byte,
+        ),
+        (
+            "a_tablet_report_holds_buttons_and_a_pointer",
+            usb::a_tablet_report_holds_buttons_and_a_pointer,
+        ),
         ("trb_types_have_names", xhci::trb_types_have_names),
         (
             "context_words_use_the_specification_positions",

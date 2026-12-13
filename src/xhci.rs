@@ -14,9 +14,12 @@ use crate::usb::descriptor;
 use crate::usb::descriptor::ConfigurationDescriptor;
 use crate::usb::descriptor::DeviceDescriptor;
 use crate::usb::descriptor::EndpointDescriptor;
+use crate::usb::descriptor::HidDescriptor;
 use crate::usb::descriptor::InterfaceDescriptor;
 use crate::usb::descriptor::descriptors;
 use crate::usb::hid;
+use crate::usb::tablet;
+use crate::warn;
 use alloc::vec::Vec;
 use core::mem::offset_of;
 use core::mem::size_of;
@@ -766,11 +769,20 @@ struct Device {
     interrupt: Option<InterruptEndpoint>,
 }
 
-/// The boot keyboard a configuration holds: the interface to select and the
-/// endpoint its reports arrive on.
-struct BootKeyboard {
+/// The input device a configuration holds: the interface to select, the
+/// endpoint its reports arrive on, and what the reports mean.
+struct HidDevice {
     interface: u8,
     endpoint: EndpointDescriptor,
+    kind: HidKind,
+}
+
+/// How much the OS knows about a HID device without its report descriptor.
+enum HidKind {
+    /// A boot keyboard: eight fixed bytes (HID 1.11, B.1).
+    BootKeyboard,
+    /// A tablet: the fields are whatever its report descriptor says.
+    Tablet { report_length: u16 },
 }
 
 /// Whether an interface is the boot keyboard whose reports `usb::hid` decodes
@@ -781,14 +793,28 @@ fn is_boot_keyboard(interface: &InterfaceDescriptor) -> bool {
         && interface.protocol == hid::KEYBOARD_PROTOCOL
 }
 
+/// Whether an interface is a HID tablet: no boot subclass, so its fields only
+/// exist in its report descriptor (HID 1.11, 4.1).
+fn is_tablet(interface: &InterfaceDescriptor) -> bool {
+    interface.class == hid::CLASS && interface.subclass == 0 && interface.protocol == 0
+}
+
 /// An interrupt IN endpoint: the ring the reports arrive on, and the buffer one
 /// report is written into.
 struct InterruptEndpoint {
     endpoint_id: u32,
     ring: Ring<RING_TRBS>,
     buffer: IoBox<[u8; hid::REPORT_LENGTH]>,
-    /// The keys the previous report held, so a held key is typed once.
-    previous: [u8; hid::KEY_COUNT],
+    kind: InterruptKind,
+}
+
+/// How to read an interrupt endpoint's reports.
+enum InterruptKind {
+    Keyboard {
+        /// The keys the previous report held, so a held key is typed once.
+        previous: [u8; hid::KEY_COUNT],
+    },
+    Tablet(tablet::Tablet),
 }
 
 /// The command ring and the doorbell that says it moved.
@@ -1218,7 +1244,9 @@ impl HostController {
             if status.connected() == 0 {
                 continue;
             }
-            self.attach_device(tables, port).await?;
+            if let Err(message) = self.attach_device(tables, port).await {
+                warn!("xhci: port {port}: {message}");
+            }
         }
         Ok(())
     }
@@ -1248,15 +1276,39 @@ impl HostController {
             descriptor.class,
             descriptor.number_of_configurations
         );
-        let (configuration_value, keyboard) =
-            self.read_configuration(tables, slot).await?;
+        let (configuration_value, device) = self.read_configuration(tables, slot).await?;
         self.set_configuration(slot, configuration_value).await?;
-        if let Some(keyboard) = keyboard {
-            self.set_interface(slot, keyboard.interface).await?;
-            self.set_protocol(slot, keyboard.interface, hid::BOOT_PROTOCOL)
+        let Some(device) = device else {
+            return Ok(());
+        };
+        self.set_interface(slot, device.interface).await?;
+        match device.kind {
+            HidKind::BootKeyboard => {
+                self.set_protocol(slot, device.interface, hid::BOOT_PROTOCOL)
+                    .await?;
+                let kind = InterruptKind::Keyboard {
+                    previous: [0; hid::KEY_COUNT],
+                };
+                self.configure_endpoint(tables, slot, device.endpoint, kind)
+                    .await?;
+            }
+            HidKind::Tablet { report_length: 0 } => {
+                return Err("the configuration has no HID descriptor");
+            }
+            HidKind::Tablet { report_length } => {
+                let descriptor = self
+                    .read_report_descriptor(tables, slot, device.interface, report_length)
+                    .await?;
+                let tablet = tablet::Tablet::new(&descriptor)
+                    .ok_or("the report descriptor has no buttons or pointer")?;
+                self.configure_endpoint(
+                    tables,
+                    slot,
+                    device.endpoint,
+                    InterruptKind::Tablet(tablet),
+                )
                 .await?;
-            self.configure_endpoint(tables, slot, keyboard.endpoint)
-                .await?;
+            }
         }
         Ok(())
     }
@@ -1311,7 +1363,10 @@ impl HostController {
         if self.devices.iter().any(|device| device.port == port) {
             return Ok(());
         }
-        self.attach_device(tables, port).await
+        if let Err(message) = self.attach_device(tables, port).await {
+            warn!("xhci: port {port}: {message}");
+        }
+        Ok(())
     }
 
     /// The bytes the controller wrote into a descriptor buffer.
@@ -1346,7 +1401,7 @@ impl HostController {
         &mut self,
         tables: &mut PageTables,
         slot: u32,
-    ) -> Result<(u8, Option<BootKeyboard>)> {
+    ) -> Result<(u8, Option<HidDevice>)> {
         let buffer = IoBox::<[u8; 512]>::new(tables);
         // The header says how long the whole configuration is.
         let header_length = ConfigurationDescriptor::LENGTH;
@@ -1380,12 +1435,14 @@ impl HostController {
             configuration.total_length
         );
 
-        let mut keyboard = None;
+        let mut device = None;
         let mut interface = None;
+        let mut report_length = 0;
         for raw in descriptors(bytes) {
             match raw.kind {
                 descriptor::INTERFACE => {
                     interface = InterfaceDescriptor::from_bytes(raw.bytes);
+                    report_length = 0;
                     if let Some(interface) = interface {
                         info!(
                             "xhci: slot {slot} interface {}: class {}.{}.{}, {} endpoint(s)",
@@ -1395,6 +1452,12 @@ impl HostController {
                             interface.protocol,
                             interface.number_of_endpoints
                         );
+                    }
+                }
+                descriptor::HID => {
+                    if interface.is_some() {
+                        report_length = HidDescriptor::from_bytes(raw.bytes)
+                            .map_or(0, |hid| hid.report_length);
                     }
                 }
                 descriptor::ENDPOINT => {
@@ -1414,20 +1477,28 @@ impl HostController {
                     let Some(interface) = interface else {
                         continue;
                     };
-                    if is_boot_keyboard(&interface)
-                        && endpoint.transfer_type() == descriptor::INTERRUPT
-                        && endpoint.direction_in()
+                    if endpoint.transfer_type() != descriptor::INTERRUPT
+                        || !endpoint.direction_in()
                     {
-                        keyboard = Some(BootKeyboard {
-                            interface: interface.interface_number,
-                            endpoint,
-                        });
+                        continue;
                     }
+                    let kind = if is_boot_keyboard(&interface) {
+                        HidKind::BootKeyboard
+                    } else if is_tablet(&interface) {
+                        HidKind::Tablet { report_length }
+                    } else {
+                        continue;
+                    };
+                    device = Some(HidDevice {
+                        interface: interface.interface_number,
+                        endpoint,
+                        kind,
+                    });
                 }
                 _ => {}
             }
         }
-        Ok((configuration.configuration_value, keyboard))
+        Ok((configuration.configuration_value, device))
     }
 
     fn device_position(&self, slot: u32) -> Result<usize> {
@@ -1498,6 +1569,34 @@ impl HostController {
         self.wait_transfer(slot, 1).await
     }
 
+    /// Reads the report descriptor the HID descriptor promised (HID 1.11,
+    /// 7.1.2) and copies it into memory the caller owns.
+    async fn read_report_descriptor(
+        &mut self,
+        tables: &mut PageTables,
+        slot: u32,
+        interface: u8,
+        length: u16,
+    ) -> Result<Vec<u8>> {
+        const CAPACITY: usize = 512;
+        let buffer = IoBox::<[u8; CAPACITY]>::new(tables);
+        let length = usize::from(length);
+        if length > CAPACITY {
+            return Err("the report descriptor is larger than the buffer");
+        }
+        let setup = control::Setup::new(
+            control::DEVICE_TO_HOST | control::STANDARD_INTERFACE,
+            control::GET_DESCRIPTOR,
+            u16::from(descriptor::HID_REPORT) << 8,
+            u16::from(interface),
+        )
+        .with_length(length as u16);
+        self.control_in(slot, setup, buffer.address()).await?;
+        // SAFETY: the transfer wrote `length` bytes into the buffer.
+        let bytes = unsafe { Self::descriptor_bytes(buffer.address(), length) };
+        Ok(bytes.to_vec())
+    }
+
     /// Selects a configuration (USB 2.0, 9.4.7).
     async fn set_configuration(&mut self, slot: u32, value: u8) -> Result<()> {
         let setup = control::Setup::new(
@@ -1544,10 +1643,14 @@ impl HostController {
         tables: &mut PageTables,
         slot: u32,
         endpoint: EndpointDescriptor,
+        kind: InterruptKind,
     ) -> Result<()> {
         let position = self.device_position(slot)?;
         let port = self.devices[position].port;
         let port_speed = self.ports.speed(port)?;
+        if usize::from(endpoint.max_packet_size) > hid::REPORT_LENGTH {
+            return Err("the endpoint's reports are larger than the buffer");
+        }
         // Endpoint `n` IN is DCI 2n+1.
         let endpoint_id =
             u32::from(endpoint.number()) * 2 + u32::from(endpoint.direction_in());
@@ -1577,7 +1680,7 @@ impl HostController {
             endpoint_id,
             ring,
             buffer,
-            previous: [0; 6],
+            kind,
         });
         self.arm_interrupt(position);
         info!(
@@ -1613,7 +1716,7 @@ impl HostController {
         let Ok(position) = self.device_position(slot) else {
             return Ok(());
         };
-        let keys = {
+        {
             let device = &mut self.devices[position];
             let Some(interrupt) = device.interrupt.as_mut() else {
                 return Ok(());
@@ -1622,17 +1725,27 @@ impl HostController {
                 return Ok(());
             }
             // SAFETY: the buffer is page aligned and the controller wrote the
-            // eight bytes of a boot-protocol report into it.
+            // report into it.
             let report = unsafe {
                 Self::descriptor_bytes(interrupt.buffer.address(), hid::REPORT_LENGTH)
             };
-            let keys = hid::newly_pressed(report, &interrupt.previous);
-            interrupt.previous = hid::usages(report);
-            keys
-        };
-        for key in keys.iter().flatten() {
-            if let Some(byte) = hid::byte(*key) {
-                crate::input::push(byte);
+            match &mut interrupt.kind {
+                InterruptKind::Keyboard { previous } => {
+                    for key in hid::newly_pressed(report, previous).iter().flatten() {
+                        if let Some(byte) = hid::byte(*key) {
+                            crate::input::push(byte);
+                        }
+                    }
+                    *previous = hid::usages(report);
+                }
+                InterruptKind::Tablet(tablet) => {
+                    if let Some(state) = tablet.decode(report) {
+                        info!(
+                            "xhci: tablet buttons {:#07b} at ({}, {})",
+                            state.buttons, state.x, state.y
+                        );
+                    }
+                }
             }
         }
         self.arm_interrupt(position);
