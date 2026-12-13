@@ -11,6 +11,11 @@ pub const STRING: u8 = 3;
 pub const INTERFACE: u8 = 4;
 pub const ENDPOINT: u8 = 5;
 
+/// The descriptor types HID adds (HID 1.11, 7.1.2): the HID descriptor inside a
+/// configuration, and the report descriptor that says what a report holds.
+pub const HID: u8 = 0x21;
+pub const HID_REPORT: u8 = 0x22;
+
 fn u16_at(bytes: &[u8], offset: usize) -> u16 {
     u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
 }
@@ -153,6 +158,26 @@ impl InterfaceDescriptor {
             class: bytes[Self::CLASS],
             subclass: bytes[Self::SUBCLASS],
             protocol: bytes[Self::PROTOCOL],
+        })
+    }
+}
+
+/// The HID descriptor a configuration carries (HID 1.11, 6.2.1): how long the
+/// report descriptor is.
+pub struct HidDescriptor {
+    pub report_length: u16,
+}
+
+impl HidDescriptor {
+    pub const LENGTH: usize = 9;
+    const REPORT_LENGTH: usize = 7;
+
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < Self::LENGTH {
+            return None;
+        }
+        Some(Self {
+            report_length: u16_at(bytes, Self::REPORT_LENGTH),
         })
     }
 }

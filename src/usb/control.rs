@@ -38,6 +38,12 @@ impl Setup {
         }
     }
 
+    /// The same request, asking for `length` bytes of data.
+    pub fn with_length(mut self, length: u16) -> Self {
+        self.length = length;
+        self
+    }
+
     /// `GET_DESCRIPTOR` (USB 2.0, 9.4.3): `value` names the type and index.
     pub fn get_descriptor(descriptor_type: u8, index: u16, length: u16) -> Self {
         Self {

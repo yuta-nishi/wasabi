@@ -15,6 +15,7 @@ qemu-system-x86_64 \
   -machine q35 \
   -device qemu-xhci \
   -device usb-kbd \
+  -device usb-tablet \
   -drive format=raw,file=fat:rw:mnt \
   -device isa-debug-exit,iobase=0xf4,iosize=0x01 \
   -no-reboot \
