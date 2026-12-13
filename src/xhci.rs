@@ -16,6 +16,7 @@ use crate::usb::descriptor::DeviceDescriptor;
 use crate::usb::descriptor::EndpointDescriptor;
 use crate::usb::descriptor::InterfaceDescriptor;
 use crate::usb::descriptor::descriptors;
+use crate::usb::hid;
 use alloc::vec::Vec;
 use core::mem::offset_of;
 use core::mem::size_of;
@@ -256,6 +257,7 @@ unsafe impl Zeroable for Trb {}
 /// What a TRB asks for or reports (xHCI specification, table 6-91).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TrbType {
+    Normal,
     SetupStage,
     DataStage,
     StatusStage,
@@ -263,6 +265,7 @@ pub enum TrbType {
     EnableSlot,
     DisableSlot,
     AddressDevice,
+    ConfigureEndpoint,
     NoOpCommand,
     TransferEvent,
     CommandCompletion,
@@ -273,6 +276,7 @@ pub enum TrbType {
 impl TrbType {
     fn raw(self) -> u32 {
         match self {
+            Self::Normal => 1,
             Self::SetupStage => 2,
             Self::DataStage => 3,
             Self::StatusStage => 4,
@@ -280,6 +284,7 @@ impl TrbType {
             Self::EnableSlot => 9,
             Self::DisableSlot => 10,
             Self::AddressDevice => 11,
+            Self::ConfigureEndpoint => 12,
             Self::NoOpCommand => 23,
             Self::TransferEvent => 32,
             Self::CommandCompletion => 33,
@@ -290,6 +295,7 @@ impl TrbType {
 
     pub fn from_raw(raw: u32) -> Self {
         match raw {
+            1 => Self::Normal,
             2 => Self::SetupStage,
             3 => Self::DataStage,
             4 => Self::StatusStage,
@@ -297,6 +303,7 @@ impl TrbType {
             9 => Self::EnableSlot,
             10 => Self::DisableSlot,
             11 => Self::AddressDevice,
+            12 => Self::ConfigureEndpoint,
             23 => Self::NoOpCommand,
             32 => Self::TransferEvent,
             33 => Self::CommandCompletion,
@@ -371,11 +378,30 @@ impl Trb {
         }
     }
 
+    /// `Normal` (TRB type 1): moves one buffer's worth of data on an endpoint.
+    fn normal(buffer: u64, length: u32) -> Self {
+        Self {
+            parameter: buffer,
+            status: length,
+            control: (TrbType::Normal.raw() << 10) | (1 << 5),
+        }
+    }
+
+    /// `Configure Endpoint` (TRB type 12): adds the endpoints an input context
+    /// describes to a device that already has an address.
+    fn configure_endpoint(input_context: u64, slot: u32) -> Self {
+        Self {
+            parameter: input_context,
+            status: 0,
+            control: (TrbType::ConfigureEndpoint.raw() << 10) | (slot << 24),
+        }
+    }
+
     /// `Setup Stage` (TRB type 2): the eight request bytes travel in the TRB
     /// itself, which is what the IDT bit says.
-    fn setup_stage(request: u64) -> Self {
+    fn setup_stage(setup: control::Setup) -> Self {
         Self {
-            parameter: request,
+            parameter: setup.word(),
             status: SETUP_LENGTH as u32,
             control: (TrbType::SetupStage.raw() << 10) | (1 << 6),
         }
@@ -730,14 +756,39 @@ impl Ports {
 struct Device {
     slot: u32,
     port: u32,
-    /// The endpoint 0 ring: control transfers go through it. Held until the
-    /// transfers of the next chapter use it.
-    #[allow(dead_code)]
+    /// The endpoint 0 ring: control transfers go through it.
     endpoint0_ring: Ring<RING_TRBS>,
     /// Where the controller keeps the device's contexts.
     _device_context: IoBox<[u32; CONTEXT_WORDS]>,
     /// The input context the device was addressed with.
     _input_context: IoBox<[u32; CONTEXT_WORDS]>,
+    /// The interrupt endpoint, once the configuration is set.
+    interrupt: Option<InterruptEndpoint>,
+}
+
+/// The boot keyboard a configuration holds: the interface to select and the
+/// endpoint its reports arrive on.
+struct BootKeyboard {
+    interface: u8,
+    endpoint: EndpointDescriptor,
+}
+
+/// Whether an interface is the boot keyboard whose reports `usb::hid` decodes
+/// (HID 1.11, B.1).
+fn is_boot_keyboard(interface: &InterfaceDescriptor) -> bool {
+    interface.class == hid::CLASS
+        && interface.subclass == hid::BOOT_SUBCLASS
+        && interface.protocol == hid::KEYBOARD_PROTOCOL
+}
+
+/// An interrupt IN endpoint: the ring the reports arrive on, and the buffer one
+/// report is written into.
+struct InterruptEndpoint {
+    endpoint_id: u32,
+    ring: Ring<RING_TRBS>,
+    buffer: IoBox<[u8; hid::REPORT_LENGTH]>,
+    /// The keys the previous report held, so a held key is typed once.
+    previous: [u8; hid::KEY_COUNT],
 }
 
 /// The command ring and the doorbell that says it moved.
@@ -865,6 +916,13 @@ bitfield! {
 }
 
 bitfield! {
+    /// Endpoint context word 0: how often an interrupt endpoint is polled.
+    EndpointContext0: u32 {
+        interval: 23, 16 -> set_interval,
+    }
+}
+
+bitfield! {
     /// Endpoint context word 1: what the endpoint is and how it behaves.
     EndpointContext1: u32 {
         cerr: 2, 1 -> set_cerr,
@@ -896,10 +954,17 @@ impl InputContext {
         self.memory.address()
     }
 
-    /// Adds the slot context (A0) and endpoint 0 (A1) to this command.
-    fn add_slot_and_endpoint0(&mut self) -> Result<()> {
+    /// The word where endpoint `dci`'s context starts.
+    fn endpoint_context_words(dci: usize) -> usize {
+        // One context for the input control and one for the slot come first.
+        8 + 8 * dci
+    }
+
+    /// Adds `dci` (and the slot context) to this command.
+    fn add_context(&mut self, dci: usize) -> Result<()> {
+        let flags = 0b1 | (1 << dci);
         self.memory
-            .write_slot(1, 0b11)
+            .write_slot(1, flags)
             .ok_or("the input context is too small")?;
         Ok(())
     }
@@ -932,15 +997,51 @@ impl InputContext {
 
     /// Endpoint 0: control, three retries, its packet size and its ring.
     fn set_endpoint0(&mut self, max_packet: u16, ring: u64) -> Result<()> {
-        let ep0 = 2 * (CONTEXT_SIZE / 4);
+        self.set_endpoint(1, 4, max_packet, 0, ring)
+    }
+
+    /// The index of the last valid endpoint context, which sizes the slot.
+    fn set_context_entries(&mut self, dci: usize) -> Result<()> {
+        let slot = CONTEXT_SIZE / 4;
+        let mut word0 = SlotContext0::new(
+            self.memory
+                .read_slot(slot)
+                .ok_or("the input context is too small")?,
+        );
+        word0.set_context_entries(dci as u32);
+        self.memory
+            .write_slot(slot, word0.raw())
+            .ok_or("the input context is too small")?;
+        Ok(())
+    }
+
+    /// An endpoint with `endpoint_type`, its packet size, its polling interval
+    /// and the ring it reads.
+    fn set_endpoint(
+        &mut self,
+        dci: usize,
+        endpoint_type: u32,
+        max_packet: u16,
+        interval: u8,
+        ring: u64,
+    ) -> Result<()> {
+        let ep0 = Self::endpoint_context_words(dci);
+        let mut word0 = EndpointContext0::new(
+            self.memory
+                .read_slot(ep0)
+                .ok_or("the input context is too small")?,
+        );
+        word0.set_interval(u32::from(interval));
+        self.memory
+            .write_slot(ep0, word0.raw())
+            .ok_or("the input context is too small")?;
         let mut word1 = EndpointContext1::new(
             self.memory
                 .read_slot(ep0 + 1)
                 .ok_or("the input context is too small")?,
         );
         word1.set_max_packet(u32::from(max_packet));
-        // Endpoint type 4 is a control endpoint.
-        word1.set_ep_type(4);
+        word1.set_ep_type(endpoint_type);
         word1.set_cerr(3);
         self.memory
             .write_slot(ep0 + 1, word1.raw())
@@ -1147,7 +1248,17 @@ impl HostController {
             descriptor.class,
             descriptor.number_of_configurations
         );
-        self.read_configuration(tables, slot).await
+        let (configuration_value, keyboard) =
+            self.read_configuration(tables, slot).await?;
+        self.set_configuration(slot, configuration_value).await?;
+        if let Some(keyboard) = keyboard {
+            self.set_interface(slot, keyboard.interface).await?;
+            self.set_protocol(slot, keyboard.interface, hid::BOOT_PROTOCOL)
+                .await?;
+            self.configure_endpoint(tables, slot, keyboard.endpoint)
+                .await?;
+        }
+        Ok(())
     }
 
     /// Keeps reading events and handles any port that changed while the OS runs.
@@ -1161,6 +1272,12 @@ impl HostController {
                     TrbType::PortStatusChange => {
                         self.handle_port_change(tables, event.parameter as u32 >> 24)
                             .await?;
+                    }
+                    TrbType::TransferEvent => {
+                        let control = TrbControl::new(event.control);
+                        if control.endpoint() != 1 {
+                            self.handle_report(control.slot(), control.endpoint())?;
+                        }
                     }
                     other => info!("xhci: event {other:?} with nothing waiting for it"),
                 }
@@ -1216,27 +1333,29 @@ impl HostController {
     ) -> Result<DeviceDescriptor> {
         let buffer = IoBox::<[u8; 64]>::new(tables);
         let length = DeviceDescriptor::LENGTH;
-        let request = control::get_descriptor(descriptor::DEVICE, 0, length as u16);
-        self.control_in(slot, request, buffer.address(), length as u32)
-            .await?;
+        let setup = control::Setup::get_descriptor(descriptor::DEVICE, 0, length as u16);
+        self.control_in(slot, setup, buffer.address()).await?;
         // SAFETY: the transfer wrote `length` bytes into the buffer.
         let bytes = unsafe { Self::descriptor_bytes(buffer.address(), length) };
         DeviceDescriptor::from_bytes(bytes).ok_or("the device descriptor was too short")
     }
 
-    /// Reads the configuration and logs the interfaces and endpoints it holds.
+    /// Reads the configuration, logs the interfaces and endpoints it holds, and
+    /// remembers where the boot keyboard is.
     async fn read_configuration(
         &mut self,
         tables: &mut PageTables,
         slot: u32,
-    ) -> Result<()> {
+    ) -> Result<(u8, Option<BootKeyboard>)> {
         let buffer = IoBox::<[u8; 512]>::new(tables);
         // The header says how long the whole configuration is.
         let header_length = ConfigurationDescriptor::LENGTH;
-        let request =
-            control::get_descriptor(descriptor::CONFIGURATION, 0, header_length as u16);
-        self.control_in(slot, request, buffer.address(), header_length as u32)
-            .await?;
+        let setup = control::Setup::get_descriptor(
+            descriptor::CONFIGURATION,
+            0,
+            header_length as u16,
+        );
+        self.control_in(slot, setup, buffer.address()).await?;
         // SAFETY: the transfer wrote the header into the buffer.
         let header = unsafe { Self::descriptor_bytes(buffer.address(), header_length) };
         let configuration = ConfigurationDescriptor::from_bytes(header)
@@ -1246,10 +1365,12 @@ impl HostController {
             return Err("the configuration descriptor is larger than the buffer");
         }
 
-        let request =
-            control::get_descriptor(descriptor::CONFIGURATION, 0, total_length as u16);
-        self.control_in(slot, request, buffer.address(), total_length as u32)
-            .await?;
+        let setup = control::Setup::get_descriptor(
+            descriptor::CONFIGURATION,
+            0,
+            total_length as u16,
+        );
+        self.control_in(slot, setup, buffer.address()).await?;
         // SAFETY: the transfer wrote the whole configuration into the buffer.
         let bytes = unsafe { Self::descriptor_bytes(buffer.address(), total_length) };
         info!(
@@ -1259,10 +1380,13 @@ impl HostController {
             configuration.total_length
         );
 
+        let mut keyboard = None;
+        let mut interface = None;
         for raw in descriptors(bytes) {
             match raw.kind {
                 descriptor::INTERFACE => {
-                    if let Some(interface) = InterfaceDescriptor::from_bytes(raw.bytes) {
+                    interface = InterfaceDescriptor::from_bytes(raw.bytes);
+                    if let Some(interface) = interface {
                         info!(
                             "xhci: slot {slot} interface {}: class {}.{}.{}, {} endpoint(s)",
                             interface.interface_number,
@@ -1274,59 +1398,77 @@ impl HostController {
                     }
                 }
                 descriptor::ENDPOINT => {
-                    if let Some(endpoint) = EndpointDescriptor::from_bytes(raw.bytes) {
-                        info!(
-                            "xhci: slot {slot} endpoint {:#04x}: {}, {} bytes every {}",
-                            endpoint.address,
-                            transfer_type_name(
-                                endpoint.transfer_type(),
-                                endpoint.direction_in()
-                            ),
-                            endpoint.max_packet_size,
-                            endpoint.interval
-                        );
+                    let Some(endpoint) = EndpointDescriptor::from_bytes(raw.bytes) else {
+                        continue;
+                    };
+                    info!(
+                        "xhci: slot {slot} endpoint {:#04x}: {}, {} bytes every {}",
+                        endpoint.address,
+                        transfer_type_name(
+                            endpoint.transfer_type(),
+                            endpoint.direction_in()
+                        ),
+                        endpoint.max_packet_size,
+                        endpoint.interval
+                    );
+                    let Some(interface) = interface else {
+                        continue;
+                    };
+                    if is_boot_keyboard(&interface)
+                        && endpoint.transfer_type() == descriptor::INTERRUPT
+                        && endpoint.direction_in()
+                    {
+                        keyboard = Some(BootKeyboard {
+                            interface: interface.interface_number,
+                            endpoint,
+                        });
                     }
                 }
                 _ => {}
             }
         }
-        Ok(())
+        Ok((configuration.configuration_value, keyboard))
+    }
+
+    fn device_position(&self, slot: u32) -> Result<usize> {
+        self.devices
+            .iter()
+            .position(|device| device.slot == slot)
+            .ok_or("no device has that slot")
     }
 
     /// Sends a control-IN transfer on endpoint 0 and waits for it to finish.
     async fn control_in(
         &mut self,
         slot: u32,
-        request: u64,
+        setup: control::Setup,
         buffer: u64,
-        length: u32,
     ) -> Result<()> {
-        let position = self
-            .devices
-            .iter()
-            .position(|device| device.slot == slot)
-            .ok_or("no device has that slot")?;
+        let position = self.device_position(slot)?;
         {
             let ring = &mut self.devices[position].endpoint0_ring;
-            ring.enqueue(Trb::setup_stage(request))?;
-            ring.enqueue(Trb::data_stage(buffer, length, true))?;
+            ring.enqueue(Trb::setup_stage(setup))?;
+            ring.enqueue(Trb::data_stage(buffer, setup.length(), true))?;
             ring.enqueue(Trb::status_stage(false))?;
         }
-        // Endpoint 0 answers on doorbell `slot`, target DCI 1.
         self.registers.ring_endpoint_doorbell(slot, 1);
+        self.wait_transfer(slot, 1).await
+    }
 
+    /// Waits until the controller reports a transfer on `endpoint` of `slot`.
+    async fn wait_transfer(&mut self, slot: u32, endpoint: u32) -> Result<()> {
         let deadline = timer::nanoseconds() + TIMEOUT_MS * 1_000_000;
         loop {
             while let Some(event) = self.events.take(&self.registers) {
                 match trb_type(&event) {
                     TrbType::TransferEvent => {
                         let control = TrbControl::new(event.control);
-                        if control.slot() == slot && control.endpoint() == 1 {
+                        if control.slot() == slot && control.endpoint() == endpoint {
                             let status = TransferEventStatus::new(event.status);
                             let code = CompletionCode::from_raw(status.completion_code());
                             if code != CompletionCode::Success {
                                 error!("xhci: transfer failed with {code:?}");
-                                return Err("the control transfer failed");
+                                return Err("the transfer failed");
                             }
                             return Ok(());
                         }
@@ -1338,10 +1480,163 @@ impl HostController {
                 }
             }
             if timer::nanoseconds() >= deadline {
-                return Err("the control transfer timed out");
+                return Err("the transfer timed out");
             }
             timer::sleep(core::time::Duration::from_millis(1)).await;
         }
+    }
+
+    /// Sends a request that carries no data on endpoint 0 and waits for it.
+    async fn control_no_data(&mut self, slot: u32, setup: control::Setup) -> Result<()> {
+        let position = self.device_position(slot)?;
+        {
+            let ring = &mut self.devices[position].endpoint0_ring;
+            ring.enqueue(Trb::setup_stage(setup))?;
+            ring.enqueue(Trb::status_stage(true))?;
+        }
+        self.registers.ring_endpoint_doorbell(slot, 1);
+        self.wait_transfer(slot, 1).await
+    }
+
+    /// Selects a configuration (USB 2.0, 9.4.7).
+    async fn set_configuration(&mut self, slot: u32, value: u8) -> Result<()> {
+        let setup = control::Setup::new(
+            control::STANDARD_DEVICE,
+            control::SET_CONFIGURATION,
+            u16::from(value),
+            0,
+        );
+        self.control_no_data(slot, setup).await
+    }
+
+    /// Selects alternate setting 0 of an interface (USB 2.0, 9.4.10): the
+    /// setting every interface has, said out loud before using it.
+    async fn set_interface(&mut self, slot: u32, interface: u8) -> Result<()> {
+        let setup = control::Setup::new(
+            control::STANDARD_INTERFACE,
+            control::SET_INTERFACE,
+            0,
+            u16::from(interface),
+        );
+        self.control_no_data(slot, setup).await
+    }
+
+    /// Asks a HID interface for a protocol (HID 1.11, 7.2.5): `BOOT_PROTOCOL`
+    /// gives the fixed report `usb::hid` decodes.
+    async fn set_protocol(
+        &mut self,
+        slot: u32,
+        interface: u8,
+        protocol: u16,
+    ) -> Result<()> {
+        let setup = control::Setup::new(
+            control::CLASS_INTERFACE,
+            control::SET_PROTOCOL,
+            protocol,
+            u16::from(interface),
+        );
+        self.control_no_data(slot, setup).await
+    }
+
+    /// Adds the interrupt endpoint of the selected configuration.
+    async fn configure_endpoint(
+        &mut self,
+        tables: &mut PageTables,
+        slot: u32,
+        endpoint: EndpointDescriptor,
+    ) -> Result<()> {
+        let position = self.device_position(slot)?;
+        let port = self.devices[position].port;
+        let port_speed = self.ports.speed(port)?;
+        // Endpoint `n` IN is DCI 2n+1.
+        let endpoint_id =
+            u32::from(endpoint.number()) * 2 + u32::from(endpoint.direction_in());
+        let ring = Ring::<RING_TRBS>::new(tables);
+        let buffer = IoBox::<[u8; hid::REPORT_LENGTH]>::new(tables);
+
+        let mut input_context = InputContext::new(tables);
+        input_context.add_context(endpoint_id as usize)?;
+        input_context.set_slot(port_speed, port)?;
+        input_context.set_context_entries(endpoint_id as usize)?;
+        // Type 7 is an interrupt IN endpoint (xHCI 6.2.3).
+        input_context.set_endpoint(
+            endpoint_id as usize,
+            7,
+            endpoint.max_packet_size,
+            endpoint.interval,
+            ring.address(),
+        )?;
+
+        let trb = Trb::configure_endpoint(input_context.address(), slot);
+        self.commands.send(&self.registers, trb)?;
+        let event = self.events.wait_for_completion(&self.registers).await?;
+        if completion_code(&event) != CompletionCode::Success {
+            return Err("the configure endpoint command failed");
+        }
+        self.devices[position].interrupt = Some(InterruptEndpoint {
+            endpoint_id,
+            ring,
+            buffer,
+            previous: [0; 6],
+        });
+        self.arm_interrupt(position);
+        info!(
+            "xhci: slot {slot} endpoint {:#04x} configured, {} byte reports",
+            endpoint.address, endpoint.max_packet_size
+        );
+        Ok(())
+    }
+
+    /// Queues one report buffer on the interrupt endpoint.
+    fn arm_interrupt(&mut self, position: usize) {
+        let device = &mut self.devices[position];
+        let Some(interrupt) = device.interrupt.as_mut() else {
+            return;
+        };
+        if interrupt
+            .ring
+            .enqueue(Trb::normal(
+                interrupt.buffer.address(),
+                hid::REPORT_LENGTH as u32,
+            ))
+            .is_err()
+        {
+            return;
+        }
+        let slot = device.slot;
+        let endpoint = interrupt.endpoint_id;
+        self.registers.ring_endpoint_doorbell(slot, endpoint);
+    }
+
+    /// Reads a report the interrupt endpoint delivered and queues the next one.
+    fn handle_report(&mut self, slot: u32, endpoint_id: u32) -> Result<()> {
+        let Ok(position) = self.device_position(slot) else {
+            return Ok(());
+        };
+        let keys = {
+            let device = &mut self.devices[position];
+            let Some(interrupt) = device.interrupt.as_mut() else {
+                return Ok(());
+            };
+            if interrupt.endpoint_id != endpoint_id {
+                return Ok(());
+            }
+            // SAFETY: the buffer is page aligned and the controller wrote the
+            // eight bytes of a boot-protocol report into it.
+            let report = unsafe {
+                Self::descriptor_bytes(interrupt.buffer.address(), hid::REPORT_LENGTH)
+            };
+            let keys = hid::newly_pressed(report, &interrupt.previous);
+            interrupt.previous = hid::usages(report);
+            keys
+        };
+        for key in keys.iter().flatten() {
+            if let Some(byte) = hid::byte(*key) {
+                crate::input::push(byte);
+            }
+        }
+        self.arm_interrupt(position);
+        Ok(())
     }
 
     /// Frees the slot a device was using.
@@ -1380,7 +1675,7 @@ impl HostController {
         let mut input_context = InputContext::new(tables);
         let device_context = IoBox::<[u32; CONTEXT_WORDS]>::new(tables);
 
-        input_context.add_slot_and_endpoint0()?;
+        input_context.add_context(1)?;
         input_context.set_slot(speed, port)?;
         input_context.set_endpoint0(max_packet, endpoint0.address())?;
         self.dcbaa
@@ -1406,6 +1701,7 @@ impl HostController {
             endpoint0_ring: endpoint0,
             _device_context: device_context,
             _input_context: input_context.memory,
+            interrupt: None,
         });
         Ok(())
     }

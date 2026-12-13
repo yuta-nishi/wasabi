@@ -166,6 +166,30 @@ extern "efiapi" fn efi_main(
             "a_broken_length_ends_the_walk",
             usb::a_broken_length_ends_the_walk,
         ),
+        (
+            "usage_codes_become_characters",
+            usb::usage_codes_become_characters,
+        ),
+        (
+            "a_report_carries_the_keys_that_are_held",
+            usb::a_report_carries_the_keys_that_are_held,
+        ),
+        (
+            "holding_a_key_does_not_type_it_again",
+            usb::holding_a_key_does_not_type_it_again,
+        ),
+        (
+            "only_shift_changes_the_case",
+            usb::only_shift_changes_the_case,
+        ),
+        (
+            "enter_reaches_the_line_buffer_as_a_return",
+            usb::enter_reaches_the_line_buffer_as_a_return,
+        ),
+        (
+            "a_setup_packet_places_each_field_in_its_byte",
+            usb::a_setup_packet_places_each_field_in_its_byte,
+        ),
         ("trb_types_have_names", xhci::trb_types_have_names),
         (
             "context_words_use_the_specification_positions",
