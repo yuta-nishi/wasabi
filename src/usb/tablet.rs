@@ -5,6 +5,7 @@
 
 use crate::usb::report::Field;
 use crate::usb::report::fields;
+use core::fmt;
 
 /// The usage pages and usages the tablet's fields are found by (HID Usage
 /// Tables 1.12, sections 4 and 6).
@@ -21,10 +22,44 @@ pub struct Tablet {
     y: Field,
 }
 
+/// The buttons a report holds (HID Usage Tables 1.12, 6.3: button 1 is the
+/// left button, 2 the right and 3 the middle).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Buttons(pub u32);
+
+impl Buttons {
+    pub const LEFT: Self = Self(1 << 0);
+    pub const RIGHT: Self = Self(1 << 1);
+    pub const MIDDLE: Self = Self(1 << 2);
+}
+
+impl fmt::Display for Buttons {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut first = true;
+        for (button, name) in [
+            (Self::LEFT, "left"),
+            (Self::RIGHT, "right"),
+            (Self::MIDDLE, "middle"),
+        ] {
+            if self.0 & button.0 != 0 {
+                if !first {
+                    f.write_str("+")?;
+                }
+                f.write_str(name)?;
+                first = false;
+            }
+        }
+        if first {
+            f.write_str("-")?;
+        }
+        Ok(())
+    }
+}
+
 /// One report: which buttons are held, and where the pointer is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct State {
-    pub buttons: u32,
+    pub buttons: Buttons,
     pub x: u16,
     pub y: u16,
 }
@@ -46,7 +81,7 @@ impl Tablet {
 
     pub fn decode(&self, report: &[u8]) -> Option<State> {
         Some(State {
-            buttons: self.buttons.value(report)?,
+            buttons: Buttons(self.buttons.value(report)?),
             x: u16::try_from(self.x.value(report)?).ok()?,
             y: u16::try_from(self.y.value(report)?).ok()?,
         })

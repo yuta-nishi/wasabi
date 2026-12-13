@@ -12,6 +12,7 @@ use wasabi::usb::hid::newly_pressed;
 use wasabi::usb::hid::usages;
 use wasabi::usb::report::Field;
 use wasabi::usb::report::fields;
+use wasabi::usb::tablet::Buttons;
 use wasabi::usb::tablet::State;
 use wasabi::usb::tablet::Tablet;
 
@@ -222,9 +223,19 @@ pub fn a_tablet_report_holds_buttons_and_a_pointer() {
     assert_eq!(
         tablet.decode(&report),
         Some(State {
-            buttons: 0b100,
+            buttons: Buttons(0b100),
             x: 0x1234,
             y: 0xabcd,
         })
     );
+}
+
+pub fn a_held_button_has_a_name() {
+    extern crate alloc;
+    use alloc::format;
+
+    assert_eq!(format!("{}", Buttons(0b001)), "left");
+    assert_eq!(format!("{}", Buttons(0b101)), "left+middle");
+    assert_eq!(format!("{}", Buttons(0b111)), "left+right+middle");
+    assert_eq!(format!("{}", Buttons(0)), "-");
 }

@@ -1741,7 +1741,7 @@ impl HostController {
                 InterruptKind::Tablet(tablet) => {
                     if let Some(state) = tablet.decode(report) {
                         info!(
-                            "xhci: tablet buttons {:#07b} at ({}, {})",
+                            "xhci: tablet {} at ({}, {})",
                             state.buttons, state.x, state.y
                         );
                     }
