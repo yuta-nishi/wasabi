@@ -170,6 +170,9 @@ pub(crate) extern "C" fn fatal_exception() {
         0
     };
     error!("fs {fs:#x}, *fs {self_pointer:#x}");
+    // SAFETY: the app's stack is mapped; the dump shows who called what.
+    let stack = unsafe { core::slice::from_raw_parts(rsp as *const u64, 12) };
+    error!("stack: {stack:02x?}");
     let code = unsafe { core::slice::from_raw_parts(rip as *const u8, 12) };
     error!(
         "target {:#x} stack {:#x}",
