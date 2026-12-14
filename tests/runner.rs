@@ -7,6 +7,8 @@
 mod allocator;
 #[path = "runner/debug.rs"]
 mod debug;
+#[path = "runner/elf.rs"]
+mod elf;
 #[path = "runner/executor.rs"]
 mod executor;
 #[path = "runner/input.rs"]
@@ -206,6 +208,14 @@ extern "efiapi" fn efi_main(
         (
             "tablet_coordinates_become_pixels",
             usb::tablet_coordinates_become_pixels,
+        ),
+        (
+            "the_hello_is_an_executable_elf",
+            elf::the_hello_is_an_executable_elf,
+        ),
+        (
+            "something_that_is_not_an_elf_is_refused",
+            elf::something_that_is_not_an_elf_is_refused,
         ),
         ("trb_types_have_names", xhci::trb_types_have_names),
         (
