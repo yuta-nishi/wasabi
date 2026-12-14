@@ -49,4 +49,17 @@ fn main() {
         .status()
         .expect("running rustc for app/probe.rs");
     assert!(status.success(), "building app/probe.rs failed");
+
+    // `WASABI_APP` names the binary to run instead of the hello, so another
+    // project's app can be tried without copying it in here.
+    println!("cargo:rerun-if-env-changed=WASABI_APP");
+    let app = match env::var("WASABI_APP") {
+        Ok(path) => {
+            println!("cargo:rerun-if-changed={path}");
+            path
+        }
+        Err(_) => out.join("hello").display().to_string(),
+    };
+    let generated = format!("pub const APP: &[u8] = include_bytes!({app:?});\n");
+    std::fs::write(out.join("app.rs"), generated).expect("writing the app to include");
 }
