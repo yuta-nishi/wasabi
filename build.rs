@@ -60,6 +60,13 @@ fn main() {
         }
         Err(_) => out.join("hello").display().to_string(),
     };
-    let generated = format!("pub const APP: &[u8] = include_bytes!({app:?});\n");
+    println!("cargo:rerun-if-env-changed=WASABI_APP_ARGS");
+    let args = env::var("WASABI_APP_ARGS").unwrap_or_default();
+    let mut generated = format!("pub const APP: &[u8] = include_bytes!({app:?});\n");
+    generated.push_str("pub const APP_ARGS: &[&str] = &[");
+    for arg in args.split_whitespace() {
+        generated.push_str(&format!("{arg:?}, "));
+    }
+    generated.push_str("];\n");
     std::fs::write(out.join("app.rs"), generated).expect("writing the app to include");
 }
