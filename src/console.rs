@@ -1,3 +1,4 @@
+use crate::graphics::FrameBuffer;
 use crate::mutex::Mutex;
 use crate::serial::Serial;
 use crate::uefi::FrameBufferTextWriter;
@@ -19,6 +20,13 @@ struct Screen {
 unsafe impl Send for Screen {}
 
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
+
+/// The screen's size in pixels, once `init_screen` has installed it.
+pub fn screen_size() -> Option<(u32, u32)> {
+    let screen = SCREEN.lock();
+    let screen = screen.as_ref()?;
+    Some((screen.buffer.width() as u32, screen.buffer.height() as u32))
+}
 
 /// Makes `buffer` the screen `print!` writes to.
 pub fn install_screen(buffer: VramBufferInfo) {

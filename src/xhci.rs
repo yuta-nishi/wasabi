@@ -1,4 +1,5 @@
 use crate::bitfield;
+use crate::console;
 use crate::error;
 use crate::executor;
 use crate::info;
@@ -1739,11 +1740,11 @@ impl HostController {
                     *previous = hid::usages(report);
                 }
                 InterruptKind::Tablet(tablet) => {
-                    if let Some(state) = tablet.decode(report) {
-                        info!(
-                            "xhci: tablet buttons {:#07b} at ({}, {})",
-                            state.buttons, state.x, state.y
-                        );
+                    if let (Some(state), Some((width, height))) =
+                        (tablet.decode(report), console::screen_size())
+                    {
+                        let (x, y) = state.pixels(width, height);
+                        info!("xhci: tablet {} at ({x}, {y})", state.buttons);
                     }
                 }
             }

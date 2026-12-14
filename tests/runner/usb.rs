@@ -12,6 +12,7 @@ use wasabi::usb::hid::newly_pressed;
 use wasabi::usb::hid::usages;
 use wasabi::usb::report::Field;
 use wasabi::usb::report::fields;
+use wasabi::usb::tablet::Buttons;
 use wasabi::usb::tablet::State;
 use wasabi::usb::tablet::Tablet;
 
@@ -222,9 +223,36 @@ pub fn a_tablet_report_holds_buttons_and_a_pointer() {
     assert_eq!(
         tablet.decode(&report),
         Some(State {
-            buttons: 0b100,
+            buttons: Buttons(0b100),
             x: 0x1234,
             y: 0xabcd,
         })
     );
+}
+
+pub fn a_held_button_has_a_name() {
+    extern crate alloc;
+    use alloc::format;
+
+    assert_eq!(format!("{}", Buttons(0b001)), "left");
+    assert_eq!(format!("{}", Buttons(0b101)), "left+middle");
+    assert_eq!(format!("{}", Buttons(0b111)), "left+right+middle");
+    assert_eq!(format!("{}", Buttons(0)), "-");
+}
+
+pub fn tablet_coordinates_become_pixels() {
+    let centre = State {
+        buttons: Buttons(0),
+        x: 16384,
+        y: 8192,
+    };
+    assert_eq!(centre.pixels(1280, 800), (640, 200));
+
+    // The far corner stays on the screen instead of one pixel past it.
+    let corner = State {
+        buttons: Buttons(0),
+        x: 32767,
+        y: 32767,
+    };
+    assert_eq!(corner.pixels(1280, 800), (1279, 799));
 }

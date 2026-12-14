@@ -202,6 +202,11 @@ extern "efiapi" fn efi_main(
             "a_tablet_report_holds_buttons_and_a_pointer",
             usb::a_tablet_report_holds_buttons_and_a_pointer,
         ),
+        ("a_held_button_has_a_name", usb::a_held_button_has_a_name),
+        (
+            "tablet_coordinates_become_pixels",
+            usb::tablet_coordinates_become_pixels,
+        ),
         ("trb_types_have_names", xhci::trb_types_have_names),
         (
             "context_words_use_the_specification_positions",
