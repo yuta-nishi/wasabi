@@ -162,17 +162,6 @@ pub(crate) extern "C" fn fatal_exception() {
         .unwrap_or(&"unknown exception");
     // SAFETY: the address is where the CPU tried to run; reading it shows
     // what the faulting instruction was.
-    let fs = crate::x86::read_msr(0xc000_0100);
-    let self_pointer = if fs != 0 {
-        // SAFETY: the app's thread pointer is a mapped address it gave us.
-        unsafe { (fs as *const u64).read() }
-    } else {
-        0
-    };
-    error!("fs {fs:#x}, *fs {self_pointer:#x}");
-    // SAFETY: the app's stack is mapped; the dump shows who called what.
-    let stack = unsafe { core::slice::from_raw_parts(rsp as *const u64, 12) };
-    error!("stack: {stack:02x?}");
     let code = unsafe { core::slice::from_raw_parts(rip as *const u8, 12) };
     error!(
         "target {:#x} stack {:#x}",

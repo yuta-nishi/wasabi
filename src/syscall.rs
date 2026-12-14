@@ -93,20 +93,16 @@ global_asm!(
     // Save the app's stack first: nothing may touch it, not even the red zone.
     "mov qword ptr [rip + USER_STACK_POINTER], rsp",
     "mov rsp, qword ptr [rip + SYSCALL_STACK_TOP]",
-    "push rax",
-    "push rdx",
-    "mov dx, 0x3f8",
-    "mov al, 0x53",
-    "out dx, al",
-    "pop rdx",
-    "pop rax",
-    // The frame `iretq` needs, pushed in the order it pops them.
+    // The frame `iretq` needs, pushed in the order it pops them. RCX and R11
+    // are free from here on: the frame holds the RIP and the flags.
     "push 0x10",
     "push qword ptr [rip + USER_STACK_POINTER]",
     "push r11",
     "push 0x08",
     "push rcx",
     // The call number and its arguments, as one block for the dispatcher.
+    // They are also what the app expects to find unchanged afterwards, since
+    // Linux promises to preserve every register but RAX.
     "push r9",
     "push r8",
     "push r10",
@@ -116,7 +112,15 @@ global_asm!(
     "push rax",
     "mov rdi, rsp",
     "call syscall_dispatch",
-    "add rsp, 56",
+    "mov rcx, rax",
+    "pop rax",
+    "pop rdi",
+    "pop rsi",
+    "pop rdx",
+    "pop r10",
+    "pop r8",
+    "pop r9",
+    "mov rax, rcx",
     "iretq",
 );
 
@@ -161,7 +165,6 @@ unsafe extern "sysv64" fn syscall_dispatch(args: *const u64) -> u64 {
     let a3 = unsafe { *args.add(4) };
     let _a4 = unsafe { *args.add(5) };
     let _a5 = unsafe { *args.add(6) };
-    crate::println!("syscall {number} ({a0:#x}, {a1:#x}, {a2:#x})");
     match number {
         WRITE => write(a0, a1, a2),
         EXIT_GROUP => exit(a0),
@@ -181,8 +184,7 @@ unsafe extern "sysv64" fn syscall_dispatch(args: *const u64) -> u64 {
         IOCTL => error(ENOTTY),
         READLINK => error(ENOENT),
         other => {
-            console::print_str("syscall: unimplemented ");
-            crate::println!("{other}");
+            crate::warn!("syscall {other} is not implemented");
             error(ENOSYS)
         }
     }

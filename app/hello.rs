@@ -1,3 +1,3 @@
 fn main() {
-    std::process::exit(0);
+    println!("hello from std");
 }

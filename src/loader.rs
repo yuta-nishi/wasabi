@@ -36,26 +36,10 @@ const AT_EXECFN: u64 = 31;
 global_asm!(
     ".global app_enter",
     "app_enter:",
-    "push rax",
-    "push rdx",
-    "mov dx, 0x3f8",
-    "mov al, 0x45",
-    "out dx, al",
-    "pop rdx",
-    "pop rax",
     "cli",
     "mov rsp, rsi",
     "xor rbp, rbp",
     "xor rdx, rdx",
-    "push rax",
-    "push rdx",
-    "mov dx, 0x3f8",
-    "mov al, 0x4a",
-    "out dx, al",
-    "pop rdx",
-    "pop rax",
-    "mov qword ptr [rip + APP_TARGET], rdi",
-    "mov qword ptr [rip + APP_STACK], rsi",
     "jmp rdi",
 );
 
@@ -113,15 +97,6 @@ pub fn run(image: &[u8]) -> ! {
     assert!(!stack.is_null(), "no memory for the app's stack");
     let stack_pointer = build_stack(stack, header, base);
 
-    // SAFETY: the entry is inside the block we just filled.
-    let first =
-        unsafe { core::slice::from_raw_parts((base + header.entry) as *const u8, 16) };
-    crate::info!("app entry bytes: {first:02x?}");
-    unsafe { (memory as *mut u8).write(0x5a) };
-    // SAFETY: the block is ours.
-    crate::info!("app memory reads {:#x}", unsafe {
-        (memory as *const u8).read()
-    });
     crate::info!(
         "app: {} bytes at {:#x}, entry {:#x}, stack {:#x}",
         size,
@@ -129,13 +104,6 @@ pub fn run(image: &[u8]) -> ! {
         base + header.entry,
         stack_pointer
     );
-    // SAFETY: the entry is inside the block we filled.
-    let again =
-        unsafe { core::slice::from_raw_parts((base + header.entry) as *const u8, 16) };
-    crate::info!("app entry bytes now: {again:02x?}");
-    // SAFETY: inside the block we filled.
-    let probe = unsafe { core::slice::from_raw_parts((base + 0x59de0) as *const u8, 16) };
-    crate::info!("bytes at 0x59de0: {probe:02x?}");
     // SAFETY: the segments are in place, the stack holds the layout Linux
     // promises `_start`, and nothing of ours runs after this.
     unsafe { app_enter(base + header.entry, stack_pointer) }
