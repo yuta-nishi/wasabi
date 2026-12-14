@@ -8,6 +8,7 @@ pub mod app;
 pub mod bitfield;
 pub mod console;
 pub mod debug;
+pub mod e1000;
 pub mod elf;
 pub mod exceptions;
 pub mod executor;

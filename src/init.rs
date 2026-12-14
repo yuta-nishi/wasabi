@@ -1,5 +1,6 @@
 use crate::allocator::ALLOCATOR;
 use crate::console;
+use crate::e1000;
 use crate::graphics::FrameBuffer;
 use crate::graphics::draw_test_pattern;
 use crate::graphics::fill_rect;
@@ -81,6 +82,9 @@ pub fn init_pci(
     // Without these bits the controller ignores the register window and cannot
     // read the rings, which is everything the driver does.
     pci.enable(xhci);
+    if let Some(nic) = pci.find(0x02, 0x00) {
+        e1000::init(&pci, nic, tables)?;
+    }
     Registers::new(address)
 }
 
