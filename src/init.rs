@@ -42,6 +42,16 @@ pub fn init_basic_runtime(
         .filter(|e| e.memory_type() == EfiMemoryType::CONVENTIONAL_MEMORY)
         .count();
     info!("the heap is built from {regions} conventional-memory regions");
+    for descriptor in memory_map
+        .iter()
+        .filter(|e| e.memory_type() == EfiMemoryType::CONVENTIONAL_MEMORY)
+    {
+        info!(
+            "region {:#018x} {} pages",
+            descriptor.physical_start(),
+            descriptor.number_of_pages()
+        );
+    }
     memory_map
 }
 

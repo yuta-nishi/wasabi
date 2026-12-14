@@ -2,8 +2,8 @@
 //!
 //! They are compiled for `x86_64-unknown-linux-musl` so that `std` links
 //! statically against musl: no dynamic loader, no libc to port, one file to
-//! put in memory. The `-no-pie` keeps the segments at the addresses the ELF
-//! header names, so the loader has no relocations to apply.
+//! put in memory. The result is a static PIE: it relocates itself from
+//! wherever the loader puts it, so the OS can place it in any free memory.
 //!
 //! Needs `rustup target add x86_64-unknown-linux-musl`.
 
@@ -13,17 +13,16 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=app/hello.rs");
+    println!("cargo:rerun-if-changed=app/probe.rs");
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR is set"));
     let rustc = env::var("RUSTC").unwrap_or_else(|_| String::from("rustc"));
-    let status = Command::new(rustc)
+    let status = Command::new(&rustc)
         .args([
             "-O",
             "--edition=2021",
             "--target=x86_64-unknown-linux-musl",
             "-C",
             "linker=rust-lld",
-            "-C",
-            "link-arg=-no-pie",
             "-C",
             "strip=symbols",
             "-C",
@@ -35,4 +34,19 @@ fn main() {
         .status()
         .expect("running rustc for app/hello.rs");
     assert!(status.success(), "building app/hello.rs failed");
+
+    let status = Command::new(rustc)
+        .args([
+            "-O",
+            "--edition=2021",
+            "--target=x86_64-unknown-none",
+            "-C",
+            "panic=abort",
+        ])
+        .arg("-o")
+        .arg(out.join("probe"))
+        .arg("app/probe.rs")
+        .status()
+        .expect("running rustc for app/probe.rs");
+    assert!(status.success(), "building app/probe.rs failed");
 }

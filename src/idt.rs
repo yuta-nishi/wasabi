@@ -20,6 +20,8 @@ pub static LAST_VECTOR: AtomicU64 = AtomicU64::new(0);
 pub static LAST_ERROR: AtomicU64 = AtomicU64::new(0);
 /// Address of the instruction that raised it.
 pub static LAST_RIP: AtomicU64 = AtomicU64::new(0);
+pub static LAST_CS: AtomicU64 = AtomicU64::new(0);
+pub static LAST_RSP: AtomicU64 = AtomicU64::new(0);
 
 /// Present, DPL 0, 64-bit interrupt gate.
 const INTERRUPT_GATE: u8 = 0x8e;
@@ -153,11 +155,29 @@ pub(crate) extern "C" fn fatal_exception() {
     let vector = LAST_VECTOR.load(Ordering::Relaxed);
     let error_code = LAST_ERROR.load(Ordering::Relaxed);
     let rip = LAST_RIP.load(Ordering::Relaxed);
+    let cs = LAST_CS.load(Ordering::Relaxed);
+    let rsp = LAST_RSP.load(Ordering::Relaxed);
     let name = EXCEPTION_NAMES
         .get(vector as usize)
         .unwrap_or(&"unknown exception");
+    // SAFETY: the address is where the CPU tried to run; reading it shows
+    // what the faulting instruction was.
+    let fs = crate::x86::read_msr(0xc000_0100);
+    let self_pointer = if fs != 0 {
+        // SAFETY: the app's thread pointer is a mapped address it gave us.
+        unsafe { (fs as *const u64).read() }
+    } else {
+        0
+    };
+    error!("fs {fs:#x}, *fs {self_pointer:#x}");
+    let code = unsafe { core::slice::from_raw_parts(rip as *const u8, 12) };
     error!(
-        "exception #{vector:02} ({name}) at {rip:#018x}, error code {error_code:#x}, cr2={:#018x}",
+        "target {:#x} stack {:#x}",
+        unsafe { crate::loader::APP_TARGET },
+        unsafe { crate::loader::APP_STACK }
+    );
+    error!(
+        "exception #{vector:02} ({name}) at {rip:#018x} cs={cs:#x} rsp={rsp:#018x}, error code {error_code:#x}, cr2={:#018x}, bytes {code:02x?}",
         read_cr2()
     );
     exit_qemu(QemuExitCode::Fail);

@@ -20,7 +20,9 @@ pub const EXECUTE: u32 = 1 << 0;
 
 const CLASS_64: u8 = 2;
 const LITTLE_ENDIAN: u8 = 1;
+/// A fixed-address executable, and a PIE the loader may place anywhere.
 const EXECUTABLE: u16 = 2;
+const PIE: u16 = 3;
 const X86_64: u16 = 62;
 
 /// Where to start and where the segment table is (gABI, figure 4-3).
@@ -70,7 +72,7 @@ pub fn header(bytes: &[u8]) -> Option<Header> {
     if *bytes.get(4)? != CLASS_64 || *bytes.get(5)? != LITTLE_ENDIAN {
         return None;
     }
-    if u16_at(bytes, 16)? != EXECUTABLE || u16_at(bytes, 18)? != X86_64 {
+    if !matches!(u16_at(bytes, 16)?, EXECUTABLE | PIE) || u16_at(bytes, 18)? != X86_64 {
         return None;
     }
     Some(Header {
