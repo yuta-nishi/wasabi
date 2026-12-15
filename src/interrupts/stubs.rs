@@ -27,6 +27,10 @@ global_asm!(
         mov qword ptr [rip + {error}], rax
         mov rax, qword ptr [rsp + 16]
         mov qword ptr [rip + {rip}], rax
+        mov rax, qword ptr [rsp + 24]
+        mov qword ptr [rip + {cs}], rax
+        mov rax, qword ptr [rsp + 40]
+        mov qword ptr [rip + {rsp}], rax
         pop rax
         jmp wasabi_isr_common
     .endm
@@ -153,6 +157,8 @@ global_asm!(
     vector = sym crate::idt::LAST_VECTOR,
     error = sym crate::idt::LAST_ERROR,
     rip = sym crate::idt::LAST_RIP,
+    cs = sym crate::idt::LAST_CS,
+    rsp = sym crate::idt::LAST_RSP,
     breakpoints = sym crate::idt::BREAKPOINTS_HANDLED,
     fatal = sym crate::idt::fatal_exception,
     timer_tick = sym crate::idt::timer_tick,

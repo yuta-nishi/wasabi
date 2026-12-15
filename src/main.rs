@@ -61,8 +61,8 @@ extern "efiapi" fn efi_main(
 
     init_interrupts(1_000).expect("initializing the timer interrupt failed");
 
-    wasabi::input::spawn_console();
-    wasabi::executor::run()
+    wasabi::syscall::init();
+    wasabi::loader::run(wasabi::app::APP, wasabi::app::APP_ARGS);
 }
 
 #[panic_handler]

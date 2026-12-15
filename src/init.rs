@@ -1,5 +1,7 @@
 use crate::allocator::ALLOCATOR;
+use crate::arp;
 use crate::console;
+use crate::e1000;
 use crate::graphics::FrameBuffer;
 use crate::graphics::draw_test_pattern;
 use crate::graphics::fill_rect;
@@ -42,6 +44,16 @@ pub fn init_basic_runtime(
         .filter(|e| e.memory_type() == EfiMemoryType::CONVENTIONAL_MEMORY)
         .count();
     info!("the heap is built from {regions} conventional-memory regions");
+    for descriptor in memory_map
+        .iter()
+        .filter(|e| e.memory_type() == EfiMemoryType::CONVENTIONAL_MEMORY)
+    {
+        info!(
+            "region {:#018x} {} pages",
+            descriptor.physical_start(),
+            descriptor.number_of_pages()
+        );
+    }
     memory_map
 }
 
@@ -81,6 +93,12 @@ pub fn init_pci(
     // Without these bits the controller ignores the register window and cannot
     // read the rings, which is everything the driver does.
     pci.enable(xhci);
+    if let Some(nic) = pci.find(0x02, 0x00) {
+        let mut device = e1000::init(&pci, nic, tables)?;
+        if let Err(message) = arp::probe(&mut device) {
+            warn!("arp: {message}");
+        }
+    }
     Registers::new(address)
 }
 

@@ -68,3 +68,23 @@ pub fn disable_interrupts() -> u64 {
 pub unsafe fn restore_interrupts(flags: u64) {
     unsafe { asm!("push {}", "popfq", in(reg) flags, options(nomem)) }
 }
+
+/// Reads one of the model-specific registers named in the Intel SDM, volume 4.
+pub fn read_msr(register: u32) -> u64 {
+    let low: u32;
+    let high: u32;
+    unsafe { asm!("rdmsr", in("ecx") register, out("eax") low, out("edx") high) }
+    (u64::from(high) << 32) | u64::from(low)
+}
+
+/// Writes one of the model-specific registers.
+pub fn write_msr(register: u32, value: u64) {
+    unsafe {
+        asm!(
+            "wrmsr",
+            in("ecx") register,
+            in("eax") value as u32,
+            in("edx") (value >> 32) as u32
+        )
+    }
+}
