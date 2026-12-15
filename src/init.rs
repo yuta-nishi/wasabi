@@ -1,4 +1,5 @@
 use crate::allocator::ALLOCATOR;
+use crate::arp;
 use crate::console;
 use crate::e1000;
 use crate::graphics::FrameBuffer;
@@ -83,7 +84,10 @@ pub fn init_pci(
     // read the rings, which is everything the driver does.
     pci.enable(xhci);
     if let Some(nic) = pci.find(0x02, 0x00) {
-        e1000::init(&pci, nic, tables)?;
+        let mut device = e1000::init(&pci, nic, tables)?;
+        if let Err(message) = arp::probe(&mut device) {
+            warn!("arp: {message}");
+        }
     }
     Registers::new(address)
 }

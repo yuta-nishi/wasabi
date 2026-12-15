@@ -5,6 +5,7 @@ extern crate alloc;
 pub mod acpi;
 pub mod allocator;
 pub mod app;
+pub mod arp;
 pub mod bitfield;
 pub mod console;
 pub mod debug;
