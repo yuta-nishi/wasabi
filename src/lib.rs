@@ -7,6 +7,7 @@ pub mod allocator;
 pub mod bitfield;
 pub mod console;
 pub mod debug;
+pub mod elf;
 pub mod exceptions;
 pub mod executor;
 pub mod gdt;
