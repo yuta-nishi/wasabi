@@ -1,13 +1,13 @@
-use crate::allocator::ALLOCATOR;
+use crate::device::pci::Bar;
+use crate::device::pci::BusDeviceFunction;
+use crate::device::pci::ConfigSpace;
+use crate::device::timer;
 use crate::info;
-use crate::mmio::Window;
-use crate::paging::PAGE_SIZE;
-use crate::paging::PageTables;
-use crate::pci::Bar;
-use crate::pci::BusDeviceFunction;
-use crate::pci::ConfigSpace;
+use crate::memory::allocator::ALLOCATOR;
+use crate::memory::mmio::Window;
+use crate::memory::paging::PAGE_SIZE;
+use crate::memory::paging::PageTables;
 use crate::result::Result;
-use crate::timer;
 use alloc::alloc::Layout;
 use core::mem::size_of;
 use core::ptr;
@@ -130,9 +130,9 @@ pub fn init(
     mac[..4].copy_from_slice(&low.to_le_bytes());
     mac[4..].copy_from_slice(&high.to_le_bytes()[..2]);
 
-    let deadline = crate::timer::nanoseconds() + 50_000_000;
+    let deadline = crate::device::timer::nanoseconds() + 50_000_000;
     while registers.at::<u32>(STATUS).read() & STATUS_LINK_UP == 0
-        && crate::timer::nanoseconds() < deadline
+        && crate::device::timer::nanoseconds() < deadline
     {}
     let status = registers.at::<u32>(STATUS).read();
     info!(

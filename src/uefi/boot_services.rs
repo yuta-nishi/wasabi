@@ -3,7 +3,7 @@ use super::ffi::EfiHandle;
 use super::ffi::EfiStatus;
 use super::ffi::OutputParameter;
 use super::memory_map::MemoryMapHolder;
-use crate::acpi::Rsdp;
+use crate::device::acpi::Rsdp;
 use crate::result::Result;
 use core::ffi::c_void;
 use core::mem::offset_of;

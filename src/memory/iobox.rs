@@ -1,5 +1,5 @@
-use crate::paging::PAGE_SIZE;
-use crate::paging::PageTables;
+use crate::memory::paging::PAGE_SIZE;
+use crate::memory::paging::PageTables;
 use alloc::boxed::Box;
 use core::marker::PhantomPinned;
 use core::mem::MaybeUninit;

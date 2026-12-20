@@ -1,19 +1,20 @@
-use crate::allocator::ALLOCATOR;
-use crate::arp;
+use crate::arch::interrupts;
+use crate::arch::x86;
 use crate::console;
-use crate::e1000;
+use crate::device::e1000;
+use crate::device::pci::Bar;
+use crate::device::pci::ConfigSpace;
+use crate::device::serial::Serial;
+use crate::device::timer;
 use crate::graphics::FrameBuffer;
 use crate::graphics::draw_test_pattern;
 use crate::graphics::fill_rect;
 use crate::info;
-use crate::interrupts;
-use crate::paging::PAGE_SIZE;
-use crate::paging::PageTables;
-use crate::pci::Bar;
-use crate::pci::ConfigSpace;
+use crate::memory::allocator::ALLOCATOR;
+use crate::memory::paging::PAGE_SIZE;
+use crate::memory::paging::PageTables;
+use crate::net::arp;
 use crate::result::Result;
-use crate::serial::Serial;
-use crate::timer;
 use crate::uefi::EfiHandle;
 use crate::uefi::EfiMemoryType;
 use crate::uefi::EfiSystemTable;
@@ -21,9 +22,8 @@ use crate::uefi::MemoryMapHolder;
 use crate::uefi::exit_from_efi_boot_services;
 use crate::uefi::init_vram;
 use crate::warn;
-use crate::x86;
 
-use crate::xhci::Registers;
+use crate::usb::xhci::Registers;
 use core::sync::atomic::Ordering;
 
 /// Leaves the firmware behind: fetches the memory map, exits boot services and
@@ -95,7 +95,7 @@ pub fn init_pci(
 /// Hands the controller to a task: it proves the command path, addresses the
 /// devices already on the ports, and keeps watching for changes.
 pub fn init_xhci(registers: Registers, tables: PageTables) {
-    crate::xhci::start(registers, tables);
+    crate::usb::xhci::start(registers, tables);
 }
 
 /// Programs COM1 and proves both directions work by looping a byte back.

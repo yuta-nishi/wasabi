@@ -2,7 +2,7 @@ extern crate alloc;
 
 use alloc::vec;
 use alloc::vec::Vec;
-use wasabi::elf;
+use wasabi::app::elf;
 
 const PHDR_LENGTH: usize = 56;
 const PHDR_TABLE: usize = 64;

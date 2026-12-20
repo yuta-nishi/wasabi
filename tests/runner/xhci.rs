@@ -1,10 +1,10 @@
-use wasabi::xhci::CompletionCode;
-use wasabi::xhci::EndpointContext1;
-use wasabi::xhci::Portsc;
-use wasabi::xhci::SlotContext0;
-use wasabi::xhci::SlotContext1;
-use wasabi::xhci::Speed;
-use wasabi::xhci::TrbType;
+use wasabi::usb::xhci::CompletionCode;
+use wasabi::usb::xhci::EndpointContext1;
+use wasabi::usb::xhci::Portsc;
+use wasabi::usb::xhci::SlotContext0;
+use wasabi::usb::xhci::SlotContext1;
+use wasabi::usb::xhci::Speed;
+use wasabi::usb::xhci::TrbType;
 
 pub fn portsc_fields_come_out_of_the_word() {
     // A device that has just been plugged in: attached, link still training.

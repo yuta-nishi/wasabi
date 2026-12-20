@@ -2,8 +2,8 @@
 #![no_main]
 
 use core::panic::PanicInfo;
+use wasabi::arch::exceptions;
 use wasabi::error;
-use wasabi::exceptions;
 use wasabi::info;
 use wasabi::init::init_basic_runtime;
 use wasabi::init::init_interrupts;
@@ -13,7 +13,7 @@ use wasabi::init::init_screen;
 use wasabi::init::init_serial;
 use wasabi::init::init_timer;
 use wasabi::init::init_xhci;
-use wasabi::paging;
+use wasabi::memory::paging;
 use wasabi::qemu::QemuExitCode;
 use wasabi::qemu::exit_qemu;
 use wasabi::uefi::EfiHandle;
@@ -66,8 +66,8 @@ extern "efiapi" fn efi_main(
         wasabi::input::spawn_console();
         wasabi::executor::run()
     }
-    wasabi::syscall::init();
-    wasabi::loader::run(wasabi::app::APP, wasabi::app::APP_ARGS);
+    wasabi::app::syscall::init();
+    wasabi::app::loader::run(wasabi::app::APP, wasabi::app::APP_ARGS)
 }
 
 #[panic_handler]

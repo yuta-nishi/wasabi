@@ -1,6 +1,6 @@
+use crate::device::serial::Serial;
 use crate::graphics::FrameBuffer;
 use crate::mutex::Mutex;
-use crate::serial::Serial;
 use crate::uefi::FrameBufferTextWriter;
 use crate::uefi::VramBufferInfo;
 use core::fmt;

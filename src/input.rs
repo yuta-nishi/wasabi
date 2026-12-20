@@ -1,9 +1,9 @@
+use crate::device::serial::Serial;
+use crate::device::timer;
 use crate::executor;
 use crate::info;
 use crate::mutex::Mutex;
 use crate::println;
-use crate::serial::Serial;
-use crate::timer;
 use core::time::Duration;
 
 /// Longest line kept. Further bytes are dropped until the next line ends, so a

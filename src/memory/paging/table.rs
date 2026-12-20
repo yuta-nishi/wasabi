@@ -1,6 +1,6 @@
+use crate::arch::x86::read_cr3;
+use crate::arch::x86::write_cr3;
 use crate::bitfield;
-use crate::x86::read_cr3;
-use crate::x86::write_cr3;
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 use core::arch::asm;

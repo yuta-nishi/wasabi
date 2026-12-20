@@ -1,6 +1,6 @@
 pub mod stubs;
 
-use crate::x86::write_io_port_u8;
+use crate::arch::x86::write_io_port_u8;
 use core::sync::atomic::AtomicU64;
 
 const PIC1: u16 = 0x20;

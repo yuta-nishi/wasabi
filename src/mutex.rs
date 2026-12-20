@@ -1,5 +1,5 @@
-use crate::x86::disable_interrupts;
-use crate::x86::restore_interrupts;
+use crate::arch::x86::disable_interrupts;
+use crate::arch::x86::restore_interrupts;
 use core::cell::UnsafeCell;
 use core::hint::spin_loop;
 use core::ops::Deref;

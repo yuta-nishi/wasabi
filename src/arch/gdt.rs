@@ -1,5 +1,5 @@
+use crate::arch::x86::DescriptorTablePointer;
 use crate::bitfield;
-use crate::x86::DescriptorTablePointer;
 use alloc::boxed::Box;
 use core::arch::asm;
 use core::mem::size_of;

@@ -5,8 +5,8 @@ use alloc::alloc::Layout;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::ptr::null_mut;
-use wasabi::allocator::ALLOCATOR;
-use wasabi::allocator::round_up_to_nearest_pow2;
+use wasabi::memory::allocator::ALLOCATOR;
+use wasabi::memory::allocator::round_up_to_nearest_pow2;
 
 pub fn round_up_to_nearest_pow2_cases() {
     assert_eq!(round_up_to_nearest_pow2(0), Err("Out of range"));

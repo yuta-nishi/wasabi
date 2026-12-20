@@ -1,10 +1,10 @@
 extern crate alloc;
 
-use wasabi::paging::Entry;
-use wasabi::paging::PageTables;
-use wasabi::paging::Table;
-use wasabi::paging::Translation;
-use wasabi::paging::translate_in;
+use wasabi::memory::paging::Entry;
+use wasabi::memory::paging::PageTables;
+use wasabi::memory::paging::Table;
+use wasabi::memory::paging::Translation;
+use wasabi::memory::paging::translate_in;
 
 /// The entry another table would use to point at this one.
 fn pointer(table: &Table) -> Entry {

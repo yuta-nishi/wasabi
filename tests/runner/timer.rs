@@ -2,7 +2,7 @@ use core::pin::pin;
 use core::task::Context;
 use core::task::Waker;
 use core::time::Duration;
-use wasabi::timer;
+use wasabi::device::timer;
 
 pub fn sleep_waits_for_its_deadline() {
     let start = timer::nanoseconds();

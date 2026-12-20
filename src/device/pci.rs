@@ -1,7 +1,7 @@
-use crate::acpi::Mcfg;
-use crate::acpi::Rsdp;
-use crate::acpi::TableHeader;
 use crate::bitfield;
+use crate::device::acpi::Mcfg;
+use crate::device::acpi::Rsdp;
+use crate::device::acpi::TableHeader;
 use crate::info;
 use crate::result::Result;
 use core::fmt;

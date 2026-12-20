@@ -1,9 +1,9 @@
+use crate::arch::interrupts;
+use crate::arch::x86::DescriptorTablePointer;
+use crate::arch::x86::read_cr2;
 use crate::error;
-use crate::interrupts;
 use crate::qemu::QemuExitCode;
 use crate::qemu::exit_qemu;
-use crate::x86::DescriptorTablePointer;
-use crate::x86::read_cr2;
 use alloc::boxed::Box;
 use core::arch::asm;
 use core::mem::size_of;
