@@ -1,12 +1,12 @@
 //! The Linux `syscall` entry point and the dispatcher behind it.
 
+use crate::arch::x86::read_msr;
+use crate::arch::x86::write_msr;
 use crate::console;
-use crate::paging::PAGE_SIZE;
+use crate::device::timer;
+use crate::memory::paging::PAGE_SIZE;
 use crate::qemu::QemuExitCode;
 use crate::qemu::exit_qemu;
-use crate::timer;
-use crate::x86::read_msr;
-use crate::x86::write_msr;
 use alloc::alloc::Layout;
 use core::arch::naked_asm;
 use core::ptr;
@@ -222,7 +222,7 @@ fn mmap(address: u64, length: u64, flags: u64) -> u64 {
     let Ok(layout) = Layout::from_size_align(length.max(page), page) else {
         return error(ENOSYS);
     };
-    let memory = crate::allocator::ALLOCATOR.alloc_with_options(layout);
+    let memory = crate::memory::allocator::ALLOCATOR.alloc_with_options(layout);
     if memory.is_null() {
         return error(ENOSYS);
     }
@@ -239,7 +239,7 @@ fn brk(request: u64) -> u64 {
         const HEAP: usize = 16 * 1024 * 1024;
         let layout =
             Layout::from_size_align(HEAP, PAGE_SIZE as usize).expect("heap layout");
-        let memory = crate::allocator::ALLOCATOR.alloc_with_options(layout);
+        let memory = crate::memory::allocator::ALLOCATOR.alloc_with_options(layout);
         if memory.is_null() {
             return 0;
         }

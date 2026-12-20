@@ -5,8 +5,8 @@ use super::table::Step;
 use super::table::Translation;
 use super::table::root;
 use super::table::translate;
+use crate::arch::x86::read_cr3;
 use crate::info;
-use crate::x86::read_cr3;
 use core::fmt;
 
 /// The flag bits of an entry in words, e.g. `present, writable`.

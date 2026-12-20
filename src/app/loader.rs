@@ -1,9 +1,9 @@
 //! A Linux app is a static PIE that relocates itself, so the loader only gives
 //! it memory and a stack, both from the identity-mapped heap, and jumps.
 
-use crate::allocator::ALLOCATOR;
-use crate::elf;
-use crate::paging::PAGE_SIZE;
+use crate::app::elf;
+use crate::memory::allocator::ALLOCATOR;
+use crate::memory::paging::PAGE_SIZE;
 use alloc::alloc::Layout;
 use core::arch::naked_asm;
 use core::ptr;

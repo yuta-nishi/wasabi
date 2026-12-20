@@ -154,12 +154,12 @@ global_asm!(
         .quad wasabi_isr_31
         .quad wasabi_isr_32
     "#,
-    vector = sym crate::idt::LAST_VECTOR,
-    error = sym crate::idt::LAST_ERROR,
-    rip = sym crate::idt::LAST_RIP,
-    cs = sym crate::idt::LAST_CS,
-    rsp = sym crate::idt::LAST_RSP,
-    breakpoints = sym crate::idt::BREAKPOINTS_HANDLED,
-    fatal = sym crate::idt::fatal_exception,
-    timer_tick = sym crate::idt::timer_tick,
+    vector = sym crate::arch::idt::LAST_VECTOR,
+    error = sym crate::arch::idt::LAST_ERROR,
+    rip = sym crate::arch::idt::LAST_RIP,
+    cs = sym crate::arch::idt::LAST_CS,
+    rsp = sym crate::arch::idt::LAST_RSP,
+    breakpoints = sym crate::arch::idt::BREAKPOINTS_HANDLED,
+    fatal = sym crate::arch::idt::fatal_exception,
+    timer_tick = sym crate::arch::idt::timer_tick,
 );

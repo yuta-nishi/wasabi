@@ -1,7 +1,7 @@
-use crate::e1000;
+use crate::device::e1000;
+use crate::device::timer;
 use crate::info;
 use crate::result::Result;
-use crate::timer;
 
 const ETHERTYPE_ARP: u16 = 0x0806;
 /// Ethernet header (14) plus the ARP payload for IPv4 over Ethernet (28).

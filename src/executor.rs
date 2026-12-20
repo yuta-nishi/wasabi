@@ -1,6 +1,6 @@
-use crate::interrupts::TICKS;
+use crate::arch::interrupts::TICKS;
+use crate::arch::x86::hlt;
 use crate::mutex::Mutex;
-use crate::x86::hlt;
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::task::Wake;

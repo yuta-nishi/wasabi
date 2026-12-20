@@ -1,4 +1,4 @@
-use wasabi::pci::Command;
+use wasabi::device::pci::Command;
 
 pub fn command_fields_are_named() {
     let mut command = Command::new(0);

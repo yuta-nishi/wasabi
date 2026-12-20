@@ -1,6 +1,6 @@
-use crate::gdt::Gdt;
-use crate::gdt::KERNEL_CODE_SELECTOR;
-use crate::idt::Idt;
+use crate::arch::gdt::Gdt;
+use crate::arch::gdt::KERNEL_CODE_SELECTOR;
+use crate::arch::idt::Idt;
 use crate::info;
 use alloc::boxed::Box;
 

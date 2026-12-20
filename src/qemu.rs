@@ -1,5 +1,5 @@
-use crate::x86::hlt;
-use crate::x86::write_io_port_u8;
+use crate::arch::x86::hlt;
+use crate::arch::x86::write_io_port_u8;
 
 /// The statuses we hand to QEMU through the `isa-debug-exit` device.
 ///

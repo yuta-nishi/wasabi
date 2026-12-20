@@ -1,4 +1,4 @@
-use crate::serial::Serial;
+use crate::device::serial::Serial;
 use core::fmt;
 
 /// Formats `data` as 16 bytes per line: offset, hex bytes, then ASCII.

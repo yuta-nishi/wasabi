@@ -1,7 +1,7 @@
-use crate::acpi::GenericAddress;
-use crate::acpi::Rsdp;
-use crate::acpi::TableHeader;
 use crate::bitfield;
+use crate::device::acpi::GenericAddress;
+use crate::device::acpi::Rsdp;
+use crate::device::acpi::TableHeader;
 use crate::mutex::Mutex;
 use crate::result::Result;
 use core::future::Future;

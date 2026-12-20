@@ -1,7 +1,7 @@
 use core::sync::atomic::Ordering;
-use wasabi::idt::BREAKPOINTS_HANDLED;
-use wasabi::idt::LAST_RIP;
-use wasabi::idt::LAST_VECTOR;
+use wasabi::arch::idt::BREAKPOINTS_HANDLED;
+use wasabi::arch::idt::LAST_RIP;
+use wasabi::arch::idt::LAST_VECTOR;
 
 fn trigger_breakpoint() {
     // SAFETY: the test binary installs the IDT before running any test.

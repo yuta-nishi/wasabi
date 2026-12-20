@@ -1,15 +1,15 @@
 use crate::bitfield;
 use crate::console;
+use crate::device::timer;
 use crate::error;
 use crate::executor;
 use crate::info;
-use crate::iobox::IoBox;
-use crate::iobox::Zeroable;
-use crate::mmio::Mmio;
-use crate::mmio::Window;
-use crate::paging::PageTables;
+use crate::memory::iobox::IoBox;
+use crate::memory::iobox::Zeroable;
+use crate::memory::mmio::Mmio;
+use crate::memory::mmio::Window;
+use crate::memory::paging::PageTables;
 use crate::result::Result;
-use crate::timer;
 use crate::usb::control;
 use crate::usb::descriptor;
 use crate::usb::descriptor::ConfigurationDescriptor;
@@ -235,7 +235,7 @@ const SETUP_LENGTH: usize = 8;
 /// 32-byte contexts: one slot context, one endpoint context per endpoint.
 const CONTEXT_SIZE: usize = 0x20;
 /// Words in a page of contexts.
-const CONTEXT_WORDS: usize = crate::paging::PAGE_SIZE as usize / 4;
+const CONTEXT_WORDS: usize = crate::memory::paging::PAGE_SIZE as usize / 4;
 /// How long to wait for the controller to reach a state, in milliseconds.
 const TIMEOUT_MS: u64 = 100;
 /// TRBs in the command ring and in the event ring segment.

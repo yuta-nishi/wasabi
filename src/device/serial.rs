@@ -1,7 +1,7 @@
+use crate::arch::x86::read_io_port_u8;
+use crate::arch::x86::write_io_port_u8;
 use crate::bitfield;
 use crate::result::Result;
-use crate::x86::read_io_port_u8;
-use crate::x86::write_io_port_u8;
 use core::fmt;
 
 const COM1: u16 = 0x3f8;
