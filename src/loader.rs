@@ -41,8 +41,8 @@ unsafe extern "sysv64" fn app_enter(entry: u64, stack: u64) -> ! {
     );
 }
 
-/// Loads `image` and jumps to it.
-pub fn run(image: &[u8]) -> ! {
+/// Loads `image` and jumps to it with `args` after the program name.
+pub fn run(image: &[u8], args: &[&str]) -> ! {
     let header = elf::header(image).expect("the app is not an ELF64 for x86_64");
     let segments = elf::segments(image, header);
     let loads: alloc::vec::Vec<_> = segments
@@ -83,7 +83,7 @@ pub fn run(image: &[u8]) -> ! {
         Layout::from_size_align(STACK_SIZE, 16).expect("the stack's layout");
     let stack = ALLOCATOR.alloc_with_options(stack_layout);
     assert!(!stack.is_null(), "no memory for the app's stack");
-    let stack_pointer = build_stack(stack, header, base);
+    let stack_pointer = build_stack(stack, header, base, args);
 
     crate::info!(
         "app: {} bytes at {:#x}, entry {:#x}, stack {:#x}",
@@ -99,15 +99,26 @@ pub fn run(image: &[u8]) -> ! {
 
 /// Writes `argc`, `argv`, `envp` and the auxiliary vector onto the stack and
 /// returns the RSP `_start` expects.
-fn build_stack(stack: *mut u8, header: elf::Header, base: u64) -> u64 {
+fn build_stack(stack: *mut u8, header: elf::Header, base: u64, args: &[&str]) -> u64 {
     let mut cursor = stack as u64 + STACK_SIZE as u64;
+    let mut pointers = alloc::vec::Vec::new();
 
     // The strings the pointers below refer to sit at the top.
-    let path = b"saba\0";
-    cursor -= path.len() as u64;
-    // SAFETY: the stack was just allocated and `cursor` stays inside it.
-    unsafe { ptr::copy_nonoverlapping(path.as_ptr(), cursor as *mut u8, path.len()) };
-    let path_pointer = cursor;
+    for (index, arg) in core::iter::once("saba")
+        .chain(args.iter().copied())
+        .enumerate()
+    {
+        let bytes = arg.as_bytes();
+        cursor -= bytes.len() as u64 + 1;
+        // SAFETY: the stack was just allocated and `cursor` stays inside it.
+        unsafe {
+            ptr::copy_nonoverlapping(bytes.as_ptr(), cursor as *mut u8, bytes.len());
+            (cursor as *mut u8).add(bytes.len()).write(0);
+        }
+        pointers.push(cursor);
+        let _ = index;
+    }
+    let path_pointer = pointers[0];
 
     cursor = (cursor - 16) & !0xf;
     let random_pointer = cursor;
@@ -123,7 +134,9 @@ fn build_stack(stack: *mut u8, header: elf::Header, base: u64) -> u64 {
     // The words below, in the order `_start` walks them: argc, then the
     // pointers, then the auxiliary vector, which ends with AT_NULL.
     let mut words = alloc::vec::Vec::new();
-    words.extend([1, path_pointer, 0, 0]);
+    words.push(pointers.len() as u64);
+    words.extend(pointers.iter().copied());
+    words.extend([0, 0]);
     let pairs = [
         (AT_PHDR, base + header.program_headers),
         (AT_PHENT, u64::from(header.program_header_size)),

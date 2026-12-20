@@ -67,7 +67,7 @@ extern "efiapi" fn efi_main(
         wasabi::executor::run()
     }
     wasabi::syscall::init();
-    wasabi::loader::run(wasabi::app::APP);
+    wasabi::loader::run(wasabi::app::APP, wasabi::app::APP_ARGS);
 }
 
 #[panic_handler]
