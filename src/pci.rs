@@ -244,11 +244,22 @@ impl ConfigSpace {
         if is_64bit {
             self.write_u32(address, high_offset, high);
         }
-        let mask = ((u64::from(mask_high)) << 32) | u64::from(mask_low & !0b1111);
+        // The size lives in the low word: for a window under 4 GiB the high
+        // word reads back as all ones, so the complement stays 32 bits wide.
+        let _ = mask_high;
+        let size = (!(mask_low & !0b1111)).wrapping_add(1);
         Some(Bar::Memory {
             address: ((u64::from(high)) << 32) | u64::from(low & !0b1111),
-            size: (!mask).wrapping_add(1),
+            size: u64::from(size),
             prefetchable,
+        })
+    }
+
+    /// The first function of `class.subclass` that answers.
+    pub fn find(&self, class: u8, subclass: u8) -> Option<BusDeviceFunction> {
+        self.functions().find(|&address| {
+            self.vendor_and_device(address).is_some()
+                && self.class(address) == (class, subclass)
         })
     }
 
